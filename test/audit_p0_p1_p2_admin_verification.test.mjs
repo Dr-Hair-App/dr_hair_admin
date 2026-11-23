@@ -14,6 +14,8 @@ describe("P0, P1, P2 Admin UI Audit Verification", () => {
     // 1. Must check configured flag and not coerce null to 0
     assert.match(code, /setIsConfigured\(/, "Must track configured state");
     assert.match(code, /setFee\(null\)/, "Must preserve fee as null when unconfigured (avoiding Number(null) to 0)");
+    assert.doesNotMatch(code, /setFee\(500\)/, "Must not invent a ₹500 fee when the response omits the configured fee");
+    assert.match(code, /reportedConfigured && safeFee !== null/, "A configured flag without a valid fee must still fail closed");
     assert.match(code, /useState<number \| null>\(null\)/, "Must not assume a default fee before the API response");
     assert.match(code, /setIsConfigured\(false\);[\s\S]*setFee\(null\)/, "Must fail closed if the billing read fails");
     assert.match(code, /billingLoadError/, "Must show a recoverable billing-read error");
@@ -30,6 +32,16 @@ describe("P0, P1, P2 Admin UI Audit Verification", () => {
 
     // 4. Warning alert shown when unconfigured
     assert.match(code, /Billing Unconfigured|billing settings before booking/i, "Must display unconfigured warning banner");
+  });
+
+  it("does not invent a ₹500 fee for historical appointments whose fee was not recorded", async () => {
+    const dashboard = await read("../src/features/dashboard/components/dashboard.tsx");
+    const patientDetail = await read("../src/features/operations/components/patient-detail-page.tsx");
+
+    assert.doesNotMatch(dashboard, /consultationFee\s*\?\?\s*500/);
+    assert.match(dashboard, /booking\.consultationFee == null \? "Not recorded"/);
+    assert.doesNotMatch(patientDetail, /consultation_fee[^\n]*\?\s*`₹\$\{appointment\.consultation_fee\}`\s*:\s*"₹500"/);
+    assert.match(patientDetail, /"Fee not recorded"/);
   });
 
   it("P0: Appointment form in OperationsPage blocks paid/pending bookings when unconfigured", async () => {

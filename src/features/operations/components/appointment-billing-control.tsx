@@ -45,18 +45,21 @@ export function AppointmentBillingControl({
         setFirstAppointmentFree(Boolean(data.first_appointment_free));
 
         const rawFee = data.consultation_fee;
-        const configured = data.configured !== undefined
+        const reportedConfigured = data.configured !== undefined
           ? Boolean(data.configured)
           : (rawFee !== null && rawFee !== undefined && rawFee !== "");
+        const parsedFee = rawFee !== null && rawFee !== undefined && rawFee !== ""
+          ? Number(rawFee)
+          : null;
+        const safeFee = parsedFee !== null && Number.isFinite(parsedFee) && parsedFee >= 0
+          ? parsedFee
+          : null;
+        const configured = reportedConfigured && safeFee !== null;
         setIsConfigured(configured);
 
-        if (configured && rawFee !== null && rawFee !== undefined && rawFee !== "") {
-          const parsed = Number(rawFee);
-          const safeFee = Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+        if (configured && safeFee !== null) {
           setFee(safeFee);
           if (safeFee === 0) setZeroFeeWaiverConfirmed(true);
-        } else if (configured) {
-          setFee(500);
         } else {
           setFee(null);
         }

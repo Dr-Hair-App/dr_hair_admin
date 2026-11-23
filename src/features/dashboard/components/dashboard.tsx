@@ -1678,7 +1678,7 @@ function AppointmentDetailsDialog({
     ["Booking source", booking.source || "Not recorded"],
     ["OPD token", booking.tokenNumber || "Not assigned"],
     ["OPD status", booking.opdStatus || booking.status],
-    ["Consultation fee", `₹${booking.consultationFee ?? 500}`],
+    ["Consultation fee", booking.consultationFee == null ? "Not recorded" : `₹${booking.consultationFee}`],
     [
       "Payment",
       `${booking.paymentStatus ?? "Pending"}${booking.paymentMethod ? ` · ${booking.paymentMethod}` : ""}`,

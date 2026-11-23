@@ -670,7 +670,7 @@ export function PatientDetailPage({ patientId, role, permissions, onToast, onAud
                   const isPaid = appointment.payment_status === "Paid";
                   const isFree = appointment.payment_status === "Waived" || (appointment.consultation_fee != null && appointment.consultation_fee === 0);
                   const isRefunded = appointment.payment_status === "Refunded";
-                  const feeText = appointment.consultation_fee != null ? `₹${appointment.consultation_fee}` : "₹500";
+                  const feeText = appointment.consultation_fee != null ? `₹${appointment.consultation_fee}` : "Fee not recorded";
 
                   return (
                     <article key={appointment.id} className="flex min-w-0 items-center gap-3 rounded-2xl bg-[#FAFBFD] p-3">
