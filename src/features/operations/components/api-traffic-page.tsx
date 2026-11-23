@@ -20,6 +20,7 @@ type TrafficRecord = {
 export function ApiTrafficPage() {
   const [windowRange, setWindowRange] = useState("24h");
   const [statusClass, setStatusClass] = useState("");
+  const [surface, setSurface] = useState("admin");
   const [page, setPage] = useState(1);
   const [items, setItems] = useState<TrafficRecord[]>([]);
   const [total, setTotal] = useState(0);
@@ -41,7 +42,7 @@ export function ApiTrafficPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    const query = new URLSearchParams({ window: windowRange, limit: "100", page: String(page) });
+    const query = new URLSearchParams({ window: windowRange, limit: "100", page: String(page), surface });
     if (statusClass) query.set("statusClass", statusClass);
     const request = async () => {
       try {
@@ -61,13 +62,17 @@ export function ApiTrafficPage() {
     };
     void request();
     return () => controller.abort();
-  }, [page, statusClass, windowRange, refreshKey]);
+  }, [page, statusClass, surface, windowRange, refreshKey]);
 
   return <div className="page-wrap workspace-page w-full min-w-0">
-    <PageHeader eyebrow="System operations" title="API Traffic" description="Recent authenticated Admin API requests. Duration is Worker processing time; request bodies and patient data are never stored." />
+    <PageHeader eyebrow="System operations" title="API Traffic" description="Review Admin or patient API traffic by source. Duration is Worker processing time; request bodies and patient data are never stored." />
     <section className="card space-y-4" aria-label="API traffic history">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2">
+          <label className="sr-only" htmlFor="traffic-surface">Traffic source</label>
+          <select id="traffic-surface" className="period-select" value={surface} onChange={(event) => { setLoading(true); setError(""); setPage(1); setSurface(event.target.value); }}>
+            <option value="admin">Admin API</option><option value="patient">Patient API</option><option value="">All sources</option>
+          </select>
           <label className="sr-only" htmlFor="traffic-window">Time window</label>
           <select id="traffic-window" className="period-select" value={windowRange} onChange={(event) => { setLoading(true); setError(""); setPage(1); setWindowRange(event.target.value); }}>
             <option value="1h">Last hour</option><option value="24h">Last 24 hours</option><option value="7d">Last 7 days</option><option value="30d">Last 30 days</option>
@@ -86,9 +91,10 @@ export function ApiTrafficPage() {
       {!loading && !error && items.length === 0 && <p className="rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-600">No API traffic found for these filters.</p>}
       {!error && items.length > 0 && <div className="overflow-x-auto rounded-xl border border-slate-200">
         <table className="w-full min-w-[760px] text-left text-sm">
-          <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="p-3">Time</th><th className="p-3">Request</th><th className="p-3">Status</th><th className="p-3">Worker time</th><th className="p-3">Cache policy</th><th className="p-3">Request ID</th></tr></thead>
+          <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="p-3">Time</th><th className="p-3">Source</th><th className="p-3">Request</th><th className="p-3">Status</th><th className="p-3">Worker time</th><th className="p-3">Cache policy</th><th className="p-3">Request ID</th></tr></thead>
           <tbody>{items.map((item) => <tr key={item.id} className="border-t border-slate-100">
             <td className="whitespace-nowrap p-3 text-slate-600">{new Date(item.created_at).toLocaleString()}</td>
+            <td className="whitespace-nowrap p-3 text-slate-600">{item.surface === "patient-api" ? "Patient" : "Admin"}</td>
             <td className="p-3"><span className="mr-2 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-semibold">{item.method}</span><code className="break-all">{item.route}</code></td>
             <td className="p-3"><span className={item.status >= 500 ? "font-semibold text-rose-700" : item.status >= 400 ? "font-semibold text-amber-700" : "font-semibold text-emerald-700"}>{item.status || "—"}</span></td>
             <td className="whitespace-nowrap p-3">{Number(item.duration_ms).toFixed(1)} ms</td><td className="max-w-[180px] truncate p-3 text-slate-600">{item.cache_control || "—"}</td>

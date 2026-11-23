@@ -126,7 +126,7 @@ export interface HairTestRecord {
   createdAt: string;
   uploadedBy: string;
   recordKind?: "assessment" | "report";
-  aiAssessmentStatus?: "queued" | "processing" | "ready" | "failed" | "not_available";
+  aiAssessmentStatus?: "queued" | "processing" | "ready" | "failed" | "unavailable" | "not_available";
 }
 
 export interface PatientReportNotification {

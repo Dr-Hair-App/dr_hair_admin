@@ -50,7 +50,7 @@ const POLICIES: PolicyItem[] = [
     title: "Refund & Cancellation Policy",
     path: "/refund-policy",
     badge: "Payment Gateway & Store Compliance",
-    description: "Specifies terms for clinic booking cancellations, OPD token refunds, and product returns/refunds via Razorpay/UPI.",
+    description: "Specifies terms for clinic booking cancellations, OPD token refunds, and product returns/refunds via Cashfree/UPI.",
     googlePlayRequired: false,
     appleAppStoreRequired: false,
     icon: Undo2,

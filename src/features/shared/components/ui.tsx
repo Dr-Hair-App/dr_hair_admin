@@ -31,13 +31,13 @@ export function PageHeader({
   eyebrow, title, description, action,
 }: { eyebrow?: string; title: string; description: string; action?: React.ReactNode }) {
   return (
-    <header className="page-head mx-auto flex min-w-0 flex-col items-stretch gap-3 sm:flex-row sm:items-end sm:justify-between" aria-label={title}>
-      <div className="min-w-0">
-        {eyebrow && <p className="eyebrow">{eyebrow}</p>}
-        <h1 className="page-title break-words">{title}</h1>
-        <p className="page-subtitle max-w-prose">{description}</p>
+    <header className="page-head mx-auto flex min-w-0 w-full max-w-full flex-col items-stretch gap-3 sm:flex-row sm:items-end sm:justify-between" aria-label={title}>
+      <div className="min-w-0 max-w-full">
+        {eyebrow && <p className="eyebrow break-words">{eyebrow}</p>}
+        <h1 className="page-title break-words hyphens-auto">{title}</h1>
+        <p className="page-subtitle max-w-prose break-words">{description}</p>
       </div>
-      {action && <div className="head-actions">{action}</div>}
+      {action && <div className="head-actions shrink-0">{action}</div>}
     </header>
   );
 }

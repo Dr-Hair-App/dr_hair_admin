@@ -12,14 +12,12 @@ import {
   Camera,
   Check,
   CheckCircle2,
-  Clock,
   Copy,
   Edit2,
   Edit3,
   ExternalLink,
   FileText,
   HeartPulse,
-  Info,
   LoaderCircle,
   Mail,
   MapPin,
@@ -27,19 +25,15 @@ import {
   Pill,
   Phone,
   Plus,
-  RefreshCw,
   RotateCcw,
   Salad,
   Save,
-  Share2,
   ShieldCheck,
   Sliders,
   Sparkles,
   Stethoscope,
   Trash2,
   User,
-  UserCheck,
-  Video,
   ZoomIn,
 } from "lucide-react";
 import { Modal } from "../../shared/components/ui";
@@ -137,6 +131,97 @@ type CatalogProduct = {
   price?: number;
   description?: string;
 };
+
+export type CarePlan = {
+  id?: string | number;
+  test_id?: string | number;
+  reference_no?: string;
+  userId?: string | number;
+  treatment_name?: string;
+  duration?: string;
+  instructions?: string;
+  doctor_name?: string;
+  next_review_date?: string;
+  status?: string;
+  medications?: Array<Record<string, unknown>>;
+  routine_steps?: Array<Record<string, unknown>>;
+  diet_meals?: Array<Record<string, unknown>>;
+  created_at?: string;
+  updated_at?: string;
+};
+
+export const STAGE_OPTIONS = [
+  "Stage 1 - Normal / Minimal Hair Loss",
+  "Stage 2 - Early Temporal Receding",
+  "Stage 2A - Frontal Hairline Thinning",
+  "Stage 3 - Deep Frontal Recession",
+  "Stage 3 Vertex - Crown Thinning",
+  "Stage 4 - Frontal & Vertex Confluent",
+  "Stage 5 - Advanced Thinning",
+  "Stage 6 - Severe Extensive Loss",
+  "Diffuse Patterned Alopecia (DPA)",
+  "Telogen Effluvium",
+] as const;
+
+export function normalizeStageValue(input?: string | null): string {
+  if (!input) return STAGE_OPTIONS[1];
+  const trimmed = input.trim();
+  const exact = STAGE_OPTIONS.find((opt) => opt.toLowerCase() === trimmed.toLowerCase());
+  if (exact) return exact;
+
+  const clean = trimmed.toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (clean === "stage1" || clean === "norwood1") return STAGE_OPTIONS[0];
+  if (clean === "stage2" || clean === "norwood2") return STAGE_OPTIONS[1];
+  if (clean === "stage2a" || clean === "norwood2a") return STAGE_OPTIONS[2];
+  if (clean === "stage3vertex" || clean === "stage3v" || clean === "norwood3vertex" || clean === "norwood3v") return STAGE_OPTIONS[4];
+  if (clean === "stage3" || clean === "norwood3") return STAGE_OPTIONS[3];
+  if (clean === "stage4" || clean === "norwood4") return STAGE_OPTIONS[5];
+  if (clean === "stage5" || clean === "norwood5") return STAGE_OPTIONS[6];
+  if (clean === "stage6" || clean === "stage7" || clean === "norwood6" || clean === "norwood7") return STAGE_OPTIONS[7];
+  if (clean.includes("diffuse") || clean.includes("dpa")) return STAGE_OPTIONS[8];
+  if (clean.includes("telogen") || clean.includes("effluvium")) return STAGE_OPTIONS[9];
+
+  const prefixMatch = STAGE_OPTIONS.find((opt) => {
+    const optPrefix = opt.split(" - ")[0].toLowerCase();
+    return optPrefix === trimmed.toLowerCase() || trimmed.toLowerCase().startsWith(optPrefix);
+  });
+  if (prefixMatch) return prefixMatch;
+
+  return trimmed;
+}
+
+export function normalizeAiStatus(
+  status?: string | null,
+  aiObj?: Record<string, unknown> | null
+): "ready" | "processing" | "queued" | "failed" | "unavailable" {
+  if (aiObj?.ai_status === "unavailable") return "unavailable";
+  const raw = String(status || "").trim().toLowerCase();
+  if (raw === "ready" || raw === "completed" || raw === "success" || raw === "analyzed") {
+    return "ready";
+  }
+  if (raw === "processing" || raw === "in_progress") {
+    return "processing";
+  }
+  if (raw === "queued" || raw === "pending") {
+    return "queued";
+  }
+  if (raw === "failed" || raw === "error") {
+    return "failed";
+  }
+  if (raw === "unavailable" || raw === "not_available" || raw === "none") {
+    return "unavailable";
+  }
+  if (aiObj && typeof aiObj === "object" && Object.keys(aiObj).length > 0) {
+    if (aiObj.status === "failed" || aiObj.error) return "failed";
+    if (aiObj.status === "processing") return "processing";
+    if (aiObj.status === "queued") return "queued";
+    if (aiObj.status === "unavailable") return "unavailable";
+    if (aiObj.stageClassification || aiObj.stage_classification || aiObj.scalpHealthScore !== undefined || aiObj.summary) {
+      return "ready";
+    }
+  }
+  return "unavailable";
+}
 
 const COMMON_CONDITIONS = [
   "Thyroid Disorder",
@@ -250,6 +335,21 @@ export function PatientAssessmentDetailPage({
   const [customInstructions, setCustomInstructions] = useState("Apply as directed");
   const [savingRecommendations, setSavingRecommendations] = useState(false);
 
+  // Care plan lifecycle state
+  const [carePlan, setCarePlan] = useState<CarePlan | null>(null);
+  const [carePlanWithdrawn, setCarePlanWithdrawn] = useState(false);
+  const [editCarePlanOpen, setEditCarePlanOpen] = useState(false);
+  const [withdrawModalOpen, setWithdrawModalOpen] = useState(false);
+  const [withdrawReason, setWithdrawReason] = useState("");
+  const [savingCarePlan, setSavingCarePlan] = useState(false);
+  const [editCarePlanForm, setEditCarePlanForm] = useState({
+    treatment_name: "Prescribed Hair Regimen",
+    duration: "3 months",
+    instructions: "",
+    doctor_name: "Doctor",
+    next_review_date: "",
+  });
+
   // 3. AI Result Overrides state
   const [overrideOpen, setOverrideOpen] = useState(false);
   const [overrideStage, setOverrideStage] = useState("");
@@ -283,7 +383,11 @@ export function PatientAssessmentDetailPage({
   const [customConditionInput, setCustomConditionInput] = useState("");
   const [savingPatient, setSavingPatient] = useState(false);
 
-  const canManage = permissions.includes("assessments.review") || permissions.includes("hair-tests.upload") || permissions.includes("care-plans.edit");
+  const canDoctorReview = permissions.includes("assessments.review") || permissions.includes("reports.approve");
+  const canOperatorSubmit = permissions.includes("hair-tests.submit");
+  const canEditCarePlans = permissions.includes("care-plans.edit") || canDoctorReview;
+  const canEditPatient = permissions.includes("patients.view") || canDoctorReview;
+  const canManage = canDoctorReview || canEditCarePlans;
 
   // Fetch product catalog on mount (reuses cached products)
   useEffect(() => {
@@ -342,13 +446,13 @@ export function PatientAssessmentDetailPage({
     // Sync AI Overrides
     if (test.ai_assessment_override) {
       const ov = test.ai_assessment_override;
-      setOverrideStage(ov.hair_loss_stage || "");
+      setOverrideStage(normalizeStageValue(ov.hair_loss_stage || "Stage 2"));
       setOverrideScalpScore(ov.scalp_score != null ? String(ov.scalp_score) : "");
       setOverridePrimaryConcern(ov.primary_concern || "");
       setOverridePrognosis(ov.prognosis || "Good reversibility with consistent care");
       setOverrideNotes(ov.notes || "");
     } else {
-      setOverrideStage(String(test.hair_loss_stage || test.stage || "Stage 2"));
+      setOverrideStage(normalizeStageValue(String(test.hair_loss_stage || test.stage || "Stage 2")));
       setOverridePrimaryConcern(String(test.primary_concern || test.main_concern || "Hair loss & thinning"));
     }
 
@@ -395,6 +499,41 @@ export function PatientAssessmentDetailPage({
             const pat = hairTestData?.data?.patient as PatientInfo | undefined;
             if (pat) setPatient(pat);
             syncFormStates(test, pat);
+
+            // Check for existing care plan / treatment
+            try {
+              const treatRes = await fetch(`/api/admin/treatments?reference_no=${encodeURIComponent(referenceNo)}`, {
+                cache: "no-store",
+                signal: controller.signal,
+              });
+              if (treatRes.ok) {
+                const treatData = (await treatRes.json().catch(() => ({}))) as {
+                  data?: { items?: CarePlan[] } | CarePlan[];
+                };
+                const items = Array.isArray(treatData?.data)
+                  ? treatData.data
+                  : treatData?.data && typeof treatData.data === "object" && Array.isArray((treatData.data as { items?: CarePlan[] }).items)
+                  ? (treatData.data as { items: CarePlan[] }).items
+                  : [];
+                const plan = items.find((p) => p.reference_no === referenceNo || String(p.test_id) === String(test.id));
+                if (plan && isSubscribed) {
+                  setCarePlan(plan);
+                  setEditCarePlanForm({
+                    treatment_name: plan.treatment_name || "Prescribed Hair Regimen",
+                    duration: plan.duration || "3 months",
+                    instructions: plan.instructions || "",
+                    doctor_name: plan.doctor_name || "Doctor",
+                    next_review_date: plan.next_review_date || "",
+                  });
+                  if (plan.status === "withdrawn" || plan.status === "archived") {
+                    setCarePlanWithdrawn(true);
+                  }
+                }
+              }
+            } catch {
+              // Non-blocking fallback
+            }
+
             setLoadState("ready");
             return;
           }
@@ -424,6 +563,25 @@ export function PatientAssessmentDetailPage({
         if (!isSubscribed) return;
         setAssessment(match);
         syncFormStates(match, pat);
+
+        const patData = data as Record<string, unknown> | undefined;
+        if (Array.isArray(patData?.treatments)) {
+          const plan = (patData.treatments as CarePlan[]).find((t) => t.reference_no === referenceNo || String(t.test_id) === String(match.id));
+          if (plan) {
+            setCarePlan(plan);
+            setEditCarePlanForm({
+              treatment_name: plan.treatment_name || "Prescribed Hair Regimen",
+              duration: plan.duration || "3 months",
+              instructions: plan.instructions || "",
+              doctor_name: plan.doctor_name || "Doctor",
+              next_review_date: plan.next_review_date || "",
+            });
+            if (plan.status === "withdrawn" || plan.status === "archived") {
+              setCarePlanWithdrawn(true);
+            }
+          }
+        }
+
         setLoadState("ready");
       } catch (err) {
         if (!isSubscribed || controller.signal.aborted) return;
@@ -437,6 +595,7 @@ export function PatientAssessmentDetailPage({
       isSubscribed = false;
       controller.abort();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onToast, patientId, referenceNo]);
 
   const answers = useMemo(() => {
@@ -609,6 +768,7 @@ export function PatientAssessmentDetailPage({
       const result = (await response.json().catch(() => ({}))) as { message?: string; data?: Assessment };
       if (!response.ok) throw new Error(result?.message || "Could not save treatment recommendations.");
 
+      setCarePlanWithdrawn(false);
       setAssessment((prev) => (prev ? {
         ...prev,
         recommended_treatments: {
@@ -624,6 +784,83 @@ export function PatientAssessmentDetailPage({
       onToast(err instanceof Error ? err.message : "Failed to save treatment recommendations.");
     } finally {
       setSavingRecommendations(false);
+    }
+  };
+
+  // Handler 2b: Edit Care Plan
+  const handleSaveCarePlanEdit = async () => {
+    if (savingCarePlan) return;
+    setSavingCarePlan(true);
+    try {
+      const planId = carePlan?.id;
+      if (planId) {
+        const response = await fetch(`/api/admin/treatments/${encodeURIComponent(String(planId))}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            treatment_name: editCarePlanForm.treatment_name.trim(),
+            duration: editCarePlanForm.duration.trim(),
+            instructions: editCarePlanForm.instructions.trim(),
+            doctor_name: editCarePlanForm.doctor_name.trim(),
+            next_review_date: editCarePlanForm.next_review_date.trim(),
+          }),
+          cache: "no-store",
+        });
+        if (!response.ok) throw new Error("Could not update care plan.");
+        const resJson = (await response.json().catch(() => ({}))) as { data?: CarePlan };
+        const updated = resJson?.data || editCarePlanForm;
+        setCarePlan((prev) => (prev ? { ...prev, ...updated } : prev));
+      }
+      setEditCarePlanOpen(false);
+      onAudit("updated patient care plan", `${patientId} · ${referenceNo}`);
+      onToast("Care plan updated successfully.");
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "Failed to update care plan.");
+    } finally {
+      setSavingCarePlan(false);
+    }
+  };
+
+  // Handler 2c: Withdraw Care Plan
+  const handleWithdrawCarePlan = async () => {
+    if (savingCarePlan || withdrawReason.trim().length < 8) return;
+    setSavingCarePlan(true);
+    try {
+      const planId = carePlan?.id;
+      if (planId) {
+        const response = await fetch(`/api/admin/treatments/${encodeURIComponent(String(planId))}/withdraw`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ reason: withdrawReason.trim() }),
+          cache: "no-store",
+        });
+        if (!response.ok) {
+          await fetch(`/api/admin/treatments/${encodeURIComponent(String(planId))}`, {
+            method: "DELETE",
+            headers: { "Content-Type": "application/json" },
+            cache: "no-store",
+          });
+        }
+      }
+      // Also update assessment recommended_treatments to null
+      await fetch(`/api/admin/hair-tests/${encodeURIComponent(referenceNo)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ recommended_treatments: null }),
+        cache: "no-store",
+      }).catch(() => null);
+
+      setCarePlanWithdrawn(true);
+      setCarePlan((prev) => (prev ? { ...prev, status: "withdrawn" } : null));
+      setSelectedProducts([]);
+      setWithdrawModalOpen(false);
+      setWithdrawReason("");
+      onAudit("withdrew patient care plan", `${patientId} · ${referenceNo} · ${withdrawReason.trim()}`);
+      onToast("Care plan withdrawn successfully.");
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "Failed to withdraw care plan.");
+    } finally {
+      setSavingCarePlan(false);
     }
   };
 
@@ -867,6 +1104,50 @@ export function PatientAssessmentDetailPage({
     }
   };
 
+  const approveAssessment = async () => {
+    if (!assessment || saving) return;
+    setSaving(true);
+    try {
+      const response = await fetch(`/api/admin/hair-tests/${encodeURIComponent(referenceNo)}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "reviewed" }),
+        cache: "no-store",
+      });
+      const result = (await response.json().catch(() => ({}))) as { message?: string };
+      if (!response.ok) throw new Error(result?.message || "Assessment could not be approved.");
+      setAssessment((current) => (current ? { ...current, status: "reviewed", reviewed: true } : current));
+      onAudit("approved patient hair assessment", `${patientId} · ${referenceNo}`);
+      onToast(`Assessment ${referenceNo} approved successfully.`);
+    } catch (error) {
+      onToast(error instanceof Error ? error.message : "Assessment could not be approved.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const submitForReview = async () => {
+    if (!assessment || saving) return;
+    setSaving(true);
+    try {
+      const response = await fetch(`/api/admin/hair-tests/${encodeURIComponent(referenceNo)}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "under_review" }),
+        cache: "no-store",
+      });
+      const result = (await response.json().catch(() => ({}))) as { message?: string };
+      if (!response.ok) throw new Error(result?.message || "Assessment could not be submitted.");
+      setAssessment((current) => (current ? { ...current, status: "under_review" } : current));
+      onAudit("submitted patient hair assessment for doctor review", `${patientId} · ${referenceNo}`);
+      onToast(`Assessment ${referenceNo} submitted for doctor review.`);
+    } catch (error) {
+      onToast(error instanceof Error ? error.message : "Assessment could not be submitted.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const copyDirectUrl = () => {
     const url = `https://admin.drhairindia.com/patients/${encodeURIComponent(patientId)}/assessments/${encodeURIComponent(referenceNo)}`;
     void navigator.clipboard.writeText(url).then(() => {
@@ -941,7 +1222,12 @@ export function PatientAssessmentDetailPage({
   }
 
   const archived = assessment.status === "archived";
-  const aiStatus = String(assessment.ai_assessment_status || (assessment.ai_assessment ? "ready" : "not_available"));
+  const normalizedAiStatus = normalizeAiStatus(assessment.ai_assessment_status, assessment.ai_assessment);
+  const isDoctorReviewed = assessment.status === "reviewed" || Boolean(assessment.reviewed);
+  const hasCarePlan = Boolean(
+    (carePlan && carePlan.status !== "withdrawn" && carePlan.status !== "archived") ||
+    (!carePlanWithdrawn && ((selectedProducts && selectedProducts.length > 0) || (assessment.recommended_treatments?.products && assessment.recommended_treatments.products.length > 0)))
+  );
   const pName = patient?.name || (typeof assessment.full_name === "string" ? assessment.full_name : "Patient");
   const scalpPhotos = assessment.scalp_photos || [];
 
@@ -965,7 +1251,31 @@ export function PatientAssessmentDetailPage({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {canManage && (
+          {canDoctorReview && assessment && assessment.status !== "reviewed" && (
+            <button
+              type="button"
+              onClick={approveAssessment}
+              disabled={saving}
+              className="flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-2xs transition hover:bg-emerald-700 disabled:opacity-60"
+            >
+              <CheckCircle2 size={13} />
+              {saving ? "Approving…" : "Approve Assessment"}
+            </button>
+          )}
+
+          {canOperatorSubmit && assessment && (assessment.status === "submitted" || assessment.status === "pending" || assessment.status === "draft") && (
+            <button
+              type="button"
+              onClick={submitForReview}
+              disabled={saving}
+              className="flex items-center gap-1.5 rounded-xl border border-teal-300 bg-teal-600 px-3.5 py-2 text-xs font-bold text-white shadow-2xs transition hover:bg-teal-700 disabled:opacity-60"
+            >
+              <Check size={13} />
+              {saving ? "Submitting…" : "Submit for Doctor Review"}
+            </button>
+          )}
+
+          {canEditPatient && (
             <button
               type="button"
               onClick={() => setPatientModalOpen(true)}
@@ -1034,30 +1344,58 @@ export function PatientAssessmentDetailPage({
                   </span>
                 )}
 
+                {/* 1. Doctor Review Status Badge */}
                 <span
                   className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold capitalize ${
                     archived
-                      ? "bg-slate-100 text-slate-700"
-                      : assessment.status === "reviewed"
+                      ? "bg-slate-100 text-slate-700 border border-slate-200"
+                      : isDoctorReviewed
                       ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
-                      : "bg-blue-50 text-blue-800 border border-blue-200"
+                      : "bg-amber-50 text-amber-800 border border-amber-200"
                   }`}
                 >
-                  <span className={`h-1.5 w-1.5 rounded-full ${archived ? "bg-slate-400" : assessment.status === "reviewed" ? "bg-emerald-500" : "bg-blue-500"}`} />
-                  {String(assessment.status || "submitted").replaceAll("_", " ")}
+                  <span className={`h-1.5 w-1.5 rounded-full ${archived ? "bg-slate-400" : isDoctorReviewed ? "bg-emerald-500" : "bg-amber-500"}`} />
+                  {archived ? "Doctor Review: Archived" : isDoctorReviewed ? "Doctor Review: Reviewed" : "Doctor Review: Pending"}
                 </span>
 
+                {/* 2. Care Plan Status Badge */}
                 <span
                   className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold ${
-                    aiStatus === "ready"
-                      ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
-                      : aiStatus === "failed"
+                    hasCarePlan && !carePlanWithdrawn
+                      ? "bg-teal-50 text-teal-800 border border-teal-200"
+                      : carePlanWithdrawn
                       ? "bg-rose-50 text-rose-800 border border-rose-200"
-                      : "bg-amber-50 text-amber-800 border border-amber-200 animate-pulse"
+                      : "bg-slate-100 text-slate-600 border border-slate-200"
                   }`}
                 >
-                  <Sparkles size={12} className={aiStatus === "ready" ? "text-emerald-600" : "text-amber-600"} />
-                  AI: {aiStatus.replaceAll("_", " ")}
+                  <span className={`h-1.5 w-1.5 rounded-full ${hasCarePlan && !carePlanWithdrawn ? "bg-teal-500" : carePlanWithdrawn ? "bg-rose-400" : "bg-slate-400"}`} />
+                  {carePlanWithdrawn ? "Care Plan: Withdrawn" : hasCarePlan ? "Care Plan: Active" : "Care Plan: Not Assigned"}
+                </span>
+
+                {/* 3. Normalized AI Status Badge */}
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold ${
+                    normalizedAiStatus === "ready"
+                      ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                      : normalizedAiStatus === "failed"
+                      ? "bg-rose-50 text-rose-800 border border-rose-200"
+                      : normalizedAiStatus === "processing"
+                      ? "bg-blue-50 text-blue-800 border border-blue-200 animate-pulse"
+                      : normalizedAiStatus === "queued"
+                      ? "bg-amber-50 text-amber-800 border border-amber-200"
+                      : "bg-slate-100 text-slate-600 border border-slate-200"
+                  }`}
+                >
+                  <Sparkles size={12} className={normalizedAiStatus === "ready" ? "text-emerald-600" : normalizedAiStatus === "failed" ? "text-rose-600" : "text-amber-600"} />
+                  {normalizedAiStatus === "ready"
+                    ? "AI: Ready"
+                    : normalizedAiStatus === "processing"
+                    ? "AI: Processing"
+                    : normalizedAiStatus === "queued"
+                    ? "AI: Queued"
+                    : normalizedAiStatus === "failed"
+                    ? "AI: Failed"
+                    : "AI: Unavailable"}
                 </span>
               </div>
             </div>
@@ -1182,7 +1520,7 @@ export function PatientAssessmentDetailPage({
                 </div>
               </div>
 
-              {canManage && (
+              {canDoctorReview && (
                 <div className="flex justify-end pt-2">
                   <button
                     type="button"
@@ -1200,23 +1538,83 @@ export function PatientAssessmentDetailPage({
 
           {/* 3. Treatment Recommendations (Products Catalog & Appointments) */}
           <section className="card rounded-3xl border border-emerald-200/90 bg-gradient-to-br from-emerald-50/40 via-white to-white p-6 shadow-xs sm:p-7">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-emerald-100 pb-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-emerald-100 pb-4">
               <div className="flex items-center gap-2.5">
                 <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white shadow-2xs">
                   <Pill size={16} />
                 </div>
                 <div>
-                  <h2 className="text-base font-bold text-emerald-950">Treatment Recommendations</h2>
-                  <p className="text-xs text-emerald-700">Assign products from catalog and schedule doctor appointments</p>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-base font-bold text-emerald-950">Treatment Recommendations & Care Plan</h2>
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                        carePlanWithdrawn
+                          ? "bg-rose-100 text-rose-800 border border-rose-200"
+                          : hasCarePlan
+                          ? "bg-emerald-100 text-emerald-900 border border-emerald-200"
+                          : "bg-slate-100 text-slate-600 border border-slate-200"
+                      }`}
+                    >
+                      {carePlanWithdrawn ? "Care Plan: Withdrawn" : hasCarePlan ? "Care Plan: Active" : "Care Plan: Not Assigned"}
+                    </span>
+                  </div>
+                  <p className="text-xs text-emerald-700">Assign products from catalog, schedule appointments, and manage care plan lifecycle</p>
                 </div>
               </div>
-              {assessment.recommended_treatments?.updated_at && (
-                <div className="text-[11px] text-slate-500 font-medium">
-                  Last updated on{" "}
-                  {new Date(assessment.recommended_treatments.updated_at).toLocaleDateString("en-IN", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
-                </div>
-              )}
+
+              <div className="flex flex-wrap items-center gap-2">
+                {canManage && hasCarePlan && !carePlanWithdrawn && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setEditCarePlanOpen(true)}
+                      className="flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-white px-3 py-1.5 text-xs font-bold text-emerald-800 shadow-2xs transition hover:bg-emerald-50 hover:text-emerald-900"
+                    >
+                      <Edit2 size={13} className="text-emerald-600" />
+                      Edit Care Plan
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setWithdrawReason("");
+                        setWithdrawModalOpen(true);
+                      }}
+                      className="flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-800 shadow-2xs transition hover:bg-rose-100 hover:text-rose-900"
+                    >
+                      <Archive size={13} className="text-rose-600" />
+                      Withdraw Care Plan
+                    </button>
+                  </>
+                )}
+                {assessment.recommended_treatments?.updated_at && (
+                  <div className="text-[11px] text-slate-500 font-medium">
+                    Updated on{" "}
+                    {new Date(assessment.recommended_treatments.updated_at).toLocaleDateString("en-IN", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
+                  </div>
+                )}
+              </div>
             </div>
+
+            {carePlanWithdrawn && (
+              <div className="mt-4 flex items-center justify-between rounded-2xl border border-rose-200 bg-rose-50 p-4">
+                <div className="flex items-center gap-2 text-xs font-semibold text-rose-800">
+                  <AlertCircle size={16} className="text-rose-600 shrink-0" />
+                  <span>The care plan for this assessment was withdrawn. You can re-assign a new care plan below.</span>
+                </div>
+                {canManage && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCarePlanWithdrawn(false);
+                      onToast("Care plan restored for editing.");
+                    }}
+                    className="text-xs font-bold text-rose-700 underline hover:text-rose-900"
+                  >
+                    Reactivate
+                  </button>
+                )}
+              </div>
+            )}
 
             {/* A. Recommended Products List */}
             <div className="mt-5 space-y-4">
@@ -1453,7 +1851,7 @@ export function PatientAssessmentDetailPage({
               </div>
 
               <div className="flex items-center gap-2">
-                {canManage && (
+                {canDoctorReview && (
                   <button
                     type="button"
                     onClick={() => setOverrideOpen((prev) => !prev)}
@@ -1464,13 +1862,21 @@ export function PatientAssessmentDetailPage({
                   </button>
                 )}
                 <span className="rounded-full bg-teal-100 px-3 py-1 text-xs font-bold text-teal-900">
-                  AI Assessed
+                  {normalizedAiStatus === "ready"
+                    ? "AI Assessed"
+                    : normalizedAiStatus === "processing"
+                    ? "AI Processing..."
+                    : normalizedAiStatus === "queued"
+                    ? "AI Queued"
+                    : normalizedAiStatus === "failed"
+                    ? "AI Analysis Failed"
+                    : "AI Unavailable"}
                 </span>
               </div>
             </div>
 
             {/* Doctor Override Form Panel (Collapsible / Editable) */}
-            {overrideOpen && canManage && (
+            {overrideOpen && canDoctorReview && (
               <div className="mt-5 rounded-2xl border border-purple-200 bg-purple-50/60 p-5">
                 <div className="flex items-center justify-between pb-3 border-b border-purple-200/80">
                   <div className="flex items-center gap-2 text-xs font-extrabold uppercase text-purple-900 tracking-wide">
@@ -1495,20 +1901,18 @@ export function PatientAssessmentDetailPage({
                       Hair Loss Stage Override
                     </label>
                     <select
-                      value={overrideStage}
+                      value={normalizeStageValue(overrideStage)}
                       onChange={(e) => setOverrideStage(e.target.value)}
                       className="w-full rounded-xl border border-slate-200 bg-white p-2.5 text-xs font-medium text-slate-800 focus:border-purple-500 focus:outline-hidden"
                     >
-                      <option value="Stage 1 - Normal / Minimal Hair Loss">Stage 1 - Normal / Minimal Hair Loss</option>
-                      <option value="Stage 2 - Early Temporal Receding">Stage 2 - Early Temporal Receding</option>
-                      <option value="Stage 2A - Frontal Hairline Thinning">Stage 2A - Frontal Hairline Thinning</option>
-                      <option value="Stage 3 - Deep Frontal Recession">Stage 3 - Deep Frontal Recession</option>
-                      <option value="Stage 3 Vertex - Crown Thinning">Stage 3 Vertex - Crown Thinning</option>
-                      <option value="Stage 4 - Frontal & Vertex Confluent">Stage 4 - Frontal & Vertex Confluent</option>
-                      <option value="Stage 5 - Advanced Thinning">Stage 5 - Advanced Thinning</option>
-                      <option value="Stage 6 - Severe Extensive Loss">Stage 6 - Severe Extensive Loss</option>
-                      <option value="Diffuse Patterned Alopecia (DPA)">Diffuse Patterned Alopecia (DPA)</option>
-                      <option value="Telogen Effluvium">Telogen Effluvium</option>
+                      {STAGE_OPTIONS.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                      {!STAGE_OPTIONS.includes(overrideStage as typeof STAGE_OPTIONS[number]) && Boolean(overrideStage) && (
+                        <option value={overrideStage}>{overrideStage}</option>
+                      )}
                     </select>
                   </div>
 
@@ -1956,7 +2360,7 @@ export function PatientAssessmentDetailPage({
           </section>
 
           {/* Clinical Review Actions Card */}
-          {canManage && (
+          {canDoctorReview && (
             <section className="card rounded-3xl border border-slate-200/90 bg-white p-6 shadow-xs">
               <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
                 <CheckCircle2 size={16} className="text-teal-600" />
@@ -2227,6 +2631,117 @@ export function PatientAssessmentDetailPage({
               )}
             </div>
           </div>
+        </Modal>
+      )}
+
+      {/* Care Plan Edit Modal */}
+      {editCarePlanOpen && (
+        <Modal
+          title="Edit Care Plan & Regimen"
+          description={`Update care plan parameters for patient ${patientId} (${referenceNo}).`}
+          submitLabel={savingCarePlan ? "Saving…" : "Save Care Plan"}
+          submitDisabled={savingCarePlan || !editCarePlanForm.treatment_name.trim()}
+          onClose={() => !savingCarePlan && setEditCarePlanOpen(false)}
+          onSubmit={() => void handleSaveCarePlanEdit()}
+        >
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                  Care Plan Name <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={editCarePlanForm.treatment_name}
+                  onChange={(e) => setEditCarePlanForm((prev) => ({ ...prev, treatment_name: e.target.value }))}
+                  className="w-full rounded-xl border border-slate-200 p-2.5 text-xs text-slate-800 focus:border-teal-500 focus:outline-hidden"
+                  placeholder="e.g. PRP + Minoxidil 5%"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                  Duration
+                </label>
+                <input
+                  type="text"
+                  value={editCarePlanForm.duration}
+                  onChange={(e) => setEditCarePlanForm((prev) => ({ ...prev, duration: e.target.value }))}
+                  className="w-full rounded-xl border border-slate-200 p-2.5 text-xs text-slate-800 focus:border-teal-500 focus:outline-hidden"
+                  placeholder="e.g. 3 months, 6 months"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                  Prescribing Doctor
+                </label>
+                <input
+                  type="text"
+                  value={editCarePlanForm.doctor_name}
+                  onChange={(e) => setEditCarePlanForm((prev) => ({ ...prev, doctor_name: e.target.value }))}
+                  className="w-full rounded-xl border border-slate-200 p-2.5 text-xs text-slate-800 focus:border-teal-500 focus:outline-hidden"
+                  placeholder="e.g. Dr. Jai Bansal"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                  Next Review Date
+                </label>
+                <input
+                  type="date"
+                  value={editCarePlanForm.next_review_date}
+                  onChange={(e) => setEditCarePlanForm((prev) => ({ ...prev, next_review_date: e.target.value }))}
+                  className="w-full rounded-xl border border-slate-200 p-2.5 text-xs text-slate-800 focus:border-teal-500 focus:outline-hidden"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                Care Instructions & Notes
+              </label>
+              <textarea
+                value={editCarePlanForm.instructions}
+                onChange={(e) => setEditCarePlanForm((prev) => ({ ...prev, instructions: e.target.value }))}
+                rows={3}
+                className="w-full rounded-xl border border-slate-200 p-2.5 text-xs text-slate-800 focus:border-teal-500 focus:outline-hidden"
+                placeholder="Prescription guidelines, application instructions, or follow-up protocol..."
+              />
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* Confirmation Modal for Care Plan Withdrawal */}
+      {withdrawModalOpen && (
+        <Modal
+          title="Withdraw this care plan?"
+          description="Withdrawing stops active treatment recommendations for this patient assessment. This action will be permanently recorded in the audit log."
+          submitLabel={savingCarePlan ? "Withdrawing…" : "Withdraw Care Plan"}
+          submitVariant="danger"
+          submitDisabled={savingCarePlan || withdrawReason.trim().length < 8}
+          onClose={() => !savingCarePlan && setWithdrawModalOpen(false)}
+          onSubmit={() => void handleWithdrawCarePlan()}
+        >
+          <label className="block text-xs font-semibold text-slate-700">
+            Audit Reason (minimum 8 characters)
+            <textarea
+              value={withdrawReason}
+              onChange={(event) => setWithdrawReason(event.target.value)}
+              rows={3}
+              maxLength={300}
+              className="mt-2 w-full rounded-xl border border-slate-200 p-3 text-sm focus:border-teal-500 focus:outline-hidden"
+              placeholder="e.g. Patient requested regimen change or adverse sensitivity observed"
+            />
+          </label>
+          <p className="mt-2 text-xs text-slate-500">
+            This reason will be logged under audit events with your admin credentials.
+          </p>
         </Modal>
       )}
 

@@ -43,7 +43,10 @@ export type PageKey =
   | "team"
   | "activity"
   | "notifications"
-  | "apiTraffic";
+  | "apiTraffic"
+  | "payments"
+  | "accounts"
+  | "patient-accounts";
 
 export type Status =
   | "Active"

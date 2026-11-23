@@ -15,8 +15,8 @@ type Assessment = Record<string, unknown> & { id: string | number; reference_no?
 type Medication = { catalog_id?: string; name: string; category?: string; form?: string; dose: string; frequency: string; duration?: string; instructions?: string };
 type RoutineStep = { title: string; subtitle?: string; category?: string; time_of_day?: string };
 type DietMeal = { type: string; name: string; nutrients?: string; benefit?: string };
-type Treatment = { id: string | number; reference_no?: string; treatment_name: string; duration?: string; instructions?: string; doctor_name?: string; diagnosis?: string; stage?: string; next_review_date?: string; medications?: Medication[]; routine_steps?: RoutineStep[]; diet_meals?: DietMeal[]; date?: string };
-type Report = { id: string; notification_delivery?: { inboxCreated?: boolean; pushSent?: number; pushFailed?: number; pushStatus?: "sent" | "failed" | "no_devices" | "unavailable" | "not_created" }; title: string; file_name: string; mime_type: string; format: string; bytes: number; stored_bytes?: number; compressed?: boolean; uploaded_by?: string; visibility?: "Private" | "Shared"; shared_at?: string | null; deleted_at?: string | null; purge_after?: string | null; visibility_history?: { action?: "uploaded" | "shared" | "hidden" | "archived" | "restored"; visibility: "Private" | "Shared"; changed_by?: string; changed_at?: string | null; patient_consent_confirmed?: boolean }[]; created_at: string };
+type Treatment = { id: string | number; reference_no?: string; treatment_name: string; duration?: string; instructions?: string; doctor_name?: string; diagnosis?: string; stage?: string; next_review_date?: string; medications?: Medication[]; routine_steps?: RoutineStep[]; diet_meals?: DietMeal[]; date?: string; status?: string; updated_at?: string; withdrawn_reason?: string; withdrawn_by?: string };
+type Report = { id: string; notification_delivery?: { inboxCreated?: boolean; pushSent?: number; pushFailed?: number; pushStatus?: "sent" | "failed" | "no_devices" | "unavailable" | "not_created" }; title: string; file_name: string; mime_type: string; format: string; bytes: number; stored_bytes?: number; compressed?: boolean; uploaded_by?: string; visibility?: "Private" | "Shared"; scanning_status?: "not_scanned" | "clean" | "infected" | "failed" | string; shared_at?: string | null; deleted_at?: string | null; purge_after?: string | null; visibility_history?: { action?: "uploaded" | "shared" | "hidden" | "archived" | "restored"; visibility: "Private" | "Shared"; changed_by?: string; changed_at?: string | null; patient_consent_confirmed?: boolean }[]; created_at: string };
 type PatientActivity = { id: string; type: string; title: string; summary?: string; actor?: string; occurred_at: string };
 type PatientAppointment = { id: string; starts_at: string; reason?: string; status: string; opd_token?: string; consultation_fee?: number; payment_status?: string; payment_method?: string };
 type ProgressCheckIn = { id: string; date: string; scalp_region?: string; shedding_level?: string; notes?: string; density_rating?: number; is_doctor_reviewed?: boolean; doctor_note?: string; photos?: { angle?: string; url?: string; file_name?: string; mime_type?: string; bytes?: number }[] };
@@ -100,6 +100,7 @@ export function PatientDetailPage({ patientId, role, permissions, onToast, onAud
   const [profile, setProfile] = useState<Partial<Patient>>({});
   const [editOpen, setEditOpen] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
+  const [profileValidationAttempted, setProfileValidationAttempted] = useState(false);
   const [selectedAssessment, setSelectedAssessment] = useState("");
   const [viewedAssessmentId, setViewedAssessmentId] = useState("");
   const [treatmentOpen, setTreatmentOpen] = useState(false);
@@ -118,6 +119,9 @@ export function PatientDetailPage({ patientId, role, permissions, onToast, onAud
   const [selectedDietIds, setSelectedDietIds] = useState<string[]>([]);
   const [customDietMeals, setCustomDietMeals] = useState<DietMeal[]>([]);
   const [savingCare, setSavingCare] = useState(false);
+  const [editingCarePlan, setEditingCarePlan] = useState<Treatment | null>(null);
+  const [withdrawalTarget, setWithdrawalTarget] = useState<Treatment | null>(null);
+  const [withdrawalReason, setWithdrawalReason] = useState("");
   const [reportOpen, setReportOpen] = useState(false);
   const [reportTitle, setReportTitle] = useState("");
   const [shareReportOnUpload, setShareReportOnUpload] = useState(false);
@@ -231,6 +235,7 @@ export function PatientDetailPage({ patientId, role, permissions, onToast, onAud
 
   const saveProfile = async () => {
     if (!canWrite || !details) return;
+    setProfileValidationAttempted(true);
     if (!String(profile.name ?? "").trim()) {
       onToast("Patient name is required.");
       return;
@@ -262,17 +267,21 @@ export function PatientDetailPage({ patientId, role, permissions, onToast, onAud
     setTreatmentOpen(true);
   };
 
-  const openRoutineBuilder = () => {
+  const openRoutineBuilder = (plan?: Treatment) => {
     setRoutineSearch("");
-    setSelectedRoutineIds([]);
-    setCustomRoutineSteps([]);
+    setEditingCarePlan(plan ?? null);
+    const steps = plan?.routine_steps ?? [];
+    setSelectedRoutineIds(routineOptions.filter((option) => steps.some((step) => step.title === option.title)).map((option) => option.id));
+    setCustomRoutineSteps(steps.filter((step) => !routineOptions.some((option) => step.title === option.title)).map((step) => ({ ...step })));
     setRoutineOpen(true);
   };
 
-  const openDietBuilder = () => {
+  const openDietBuilder = (plan?: Treatment) => {
     setDietSearch("");
-    setSelectedDietIds([]);
-    setCustomDietMeals([]);
+    setEditingCarePlan(plan ?? null);
+    const meals = plan?.diet_meals ?? [];
+    setSelectedDietIds(dietOptions.filter((option) => meals.some((meal) => meal.name === option.name && meal.type === option.type)).map((option) => option.id));
+    setCustomDietMeals(meals.filter((meal) => !dietOptions.some((option) => meal.name === option.name && meal.type === option.type)).map((meal) => ({ ...meal })));
     setDietOpen(true);
   };
 
@@ -283,28 +292,56 @@ export function PatientDetailPage({ patientId, role, permissions, onToast, onAud
     }
     setSavingCare(true);
     try {
-      const response = await fetch("/api/admin/treatments", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reference_no: selectedAssessment, treatment_name: payload.treatment_name, duration: payload.duration || "", instructions: payload.instructions || "", doctor_name: payload.doctor_name || "", next_review_date: payload.next_review_date || "", medications: payload.medications || [], routine_steps: payload.routine_steps || [], diet_meals: payload.diet_meals || [] }), cache: "no-store" });
+      const editing = editingCarePlan;
+      const url = editing ? `/api/admin/treatments/${encodeURIComponent(String(editing.id))}` : "/api/admin/treatments";
+      const body = editing
+        ? payload
+        : { reference_no: selectedAssessment, treatment_name: payload.treatment_name, duration: payload.duration || "", instructions: payload.instructions || "", doctor_name: payload.doctor_name || "", next_review_date: payload.next_review_date || "", medications: payload.medications || [], routine_steps: payload.routine_steps || [], diet_meals: payload.diet_meals || [] };
+      const response = await fetch(url, { method: editing ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store" });
       const result: unknown = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(messageFrom(result, "Suggestion could not be saved."));
       const data = isRecord(result) && isRecord(result.data) ? result.data : null;
-      if (data) setDetails((current) => current ? { ...current, treatments: [data as unknown as Treatment, ...current.treatments] } : current);
-      if (kind === "diet" && payload.diet_meals) {
-        await fetch(`/api/admin/users/${patientId}/diet-plan`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ diet_meals: payload.diet_meals }),
-        }).catch(() => {});
-      }
+      if (data) setDetails((current) => current ? { ...current, treatments: editing ? current.treatments.map((item) => String(item.id) === String(editing.id) ? { ...item, ...data } as unknown as Treatment : item) : [data as unknown as Treatment, ...current.treatments] } : current);
       if (kind === "medicine") setTreatmentOpen(false);
       if (kind === "routine") setRoutineOpen(false);
       if (kind === "diet") setDietOpen(false);
-      const action = kind === "medicine" ? "added medication suggestion" : kind === "routine" ? "added routine suggestion" : "added diet suggestion";
-      const message = kind === "medicine" ? "Medication suggestion saved." : kind === "routine" ? "Routine suggestions saved." : "Diet suggestions saved.";
+      const action = editing ? "updated care plan" : kind === "medicine" ? "added medication suggestion" : kind === "routine" ? "added routine suggestion" : "added diet suggestion";
+      const message = editing ? "Care plan updated." : kind === "medicine" ? "Medication suggestion saved." : kind === "routine" ? "Routine suggestions saved." : "Diet suggestions saved.";
       onAudit(action, `Patient ${patientId} · ${selectedAssessment}`);
       onToast(message);
+      setEditingCarePlan(null);
     } catch (cause) {
       onToast(cause instanceof Error ? cause.message : "Suggestion could not be saved.");
     } finally { setSavingCare(false); }
+  };
+
+  const withdrawCarePlan = async () => {
+    if (!withdrawalTarget || !canWrite) return;
+    if (withdrawalReason.trim().length < 5) {
+      onToast("Add a short reason before withdrawing this plan.");
+      return;
+    }
+    setSavingCare(true);
+    try {
+      const response = await fetch(`/api/admin/treatments/${encodeURIComponent(String(withdrawalTarget.id))}/withdraw`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason: withdrawalReason.trim() }),
+        cache: "no-store",
+      });
+      const result: unknown = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(messageFrom(result, "Care plan could not be withdrawn."));
+      const data = isRecord(result) && isRecord(result.data) ? result.data as unknown as Treatment : null;
+      if (data) setDetails((current) => current ? { ...current, treatments: current.treatments.map((item) => String(item.id) === String(withdrawalTarget.id) ? { ...item, ...data } : item) } : current);
+      onAudit("withdrew care plan", `Patient ${patientId} · ${withdrawalTarget.id}`);
+      onToast("Care plan withdrawn. Its history is retained.");
+      setWithdrawalTarget(null);
+      setWithdrawalReason("");
+    } catch (cause) {
+      onToast(cause instanceof Error ? cause.message : "Care plan could not be withdrawn.");
+    } finally {
+      setSavingCare(false);
+    }
   };
 
   const submitMedicationSuggestion = () => {
@@ -323,8 +360,14 @@ export function PatientDetailPage({ patientId, role, permissions, onToast, onAud
   const submitRoutineSuggestion = () => {
     const routineSteps = [...routineOptions.filter((step) => selectedRoutineIds.includes(step.id)), ...customRoutineSteps]
       .map(({ title, subtitle = "", category = "", time_of_day = "" }) => ({ title, subtitle, category, time_of_day }));
-    if (!routineSteps.length || customRoutineSteps.some((step) => !step.title.trim())) {
-      onToast("Select a routine option or complete each custom routine step.");
+    if (!routineSteps.length) {
+      onToast("Select a routine option or add a custom routine step.");
+      return;
+    }
+    const invalidIndex = customRoutineSteps.findIndex((step) => !step.title.trim());
+    if (invalidIndex !== -1) {
+      onToast("Complete the title for each custom routine step.");
+      document.getElementById(`custom-routine-title-${invalidIndex}`)?.focus();
       return;
     }
     void saveCareSuggestion("routine", { treatment_name: "Daily routine suggestion", routine_steps: routineSteps, doctor_name: doctorName.trim() });
@@ -333,8 +376,14 @@ export function PatientDetailPage({ patientId, role, permissions, onToast, onAud
   const submitDietSuggestion = () => {
     const dietMeals = [...dietOptions.filter((meal) => selectedDietIds.includes(meal.id)), ...customDietMeals]
       .map(({ type, name, nutrients = "", benefit = "" }) => ({ type, name, nutrients, benefit }));
-    if (!dietMeals.length || customDietMeals.some((meal) => !meal.type.trim() || !meal.name.trim())) {
-      onToast("Select a meal suggestion or complete each custom meal.");
+    if (!dietMeals.length) {
+      onToast("Select a meal suggestion or add a custom meal.");
+      return;
+    }
+    const invalidIndex = customDietMeals.findIndex((meal) => !meal.name.trim());
+    if (invalidIndex !== -1) {
+      onToast("Complete the meal name for each custom meal.");
+      document.getElementById(`custom-diet-name-${invalidIndex}`)?.focus();
       return;
     }
     void saveCareSuggestion("diet", { treatment_name: "Diet suggestion", diet_meals: dietMeals, doctor_name: doctorName.trim() });
@@ -544,8 +593,8 @@ export function PatientDetailPage({ patientId, role, permissions, onToast, onAud
   const medicationSafetyAssessment = details.assessments.find((assessment) => String(assessment.reference_no ?? "") === selectedAssessment);
   const assessmentAnswers = assessmentFields.filter(({ key }) => hasValue(viewedAssessment?.[key]));
   const assessmentProfile = [{ key: "full_name", label: "Name" }, { key: "email", label: "Email" }, { key: "phone", label: "Phone" }, { key: "age", label: "Age" }, { key: "gender", label: "Gender" }, { key: "city", label: "City" }, { key: "occupation", label: "Occupation" }].filter(({ key }) => hasValue(viewedAssessment?.[key]));
-  const savedRoutineSteps = details.treatments.flatMap((treatment) => treatment.routine_steps ?? []);
-  const savedDietMeals = details.treatments.flatMap((treatment) => treatment.diet_meals ?? []);
+  const savedRoutineSteps = details.treatments.flatMap((treatment) => (treatment.routine_steps ?? []).map((step, index) => ({ treatment, step, index })));
+  const savedDietMeals = details.treatments.flatMap((treatment) => (treatment.diet_meals ?? []).map((meal, index) => ({ treatment, meal, index })));
   const recentActivity = [...details.activity].sort((a, b) => new Date(b.occurred_at).getTime() - new Date(a.occurred_at).getTime()).slice(0, 20);
   const productOptions = liveProducts;
   const filteredMedicineOptions = productOptions.filter((option) => [option.name, option.category, option.form].join(" ").toLowerCase().includes(medicineSearch.trim().toLowerCase()));
@@ -583,7 +632,7 @@ export function PatientDetailPage({ patientId, role, permissions, onToast, onAud
                 {patient.profile_url?.startsWith("https://") ? <button type="button" className="shrink-0 rounded-[20px] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-teal-200" aria-label="View patient profile photo full size" onClick={() => setImageToView({ src: patient.profile_url!, alt: `${patient.name} profile photo`, fileName: `${patientCode}-profile.jpg` })}><Image src={patient.profile_url} alt="" width={68} height={68} unoptimized className="h-[68px] w-[68px] rounded-[20px] object-cover ring-4 ring-teal-50" /></button> : <div className="grid h-[68px] w-[68px] shrink-0 place-items-center rounded-[20px] bg-[#E9F5F4] text-xl font-bold text-[#0F766E] ring-4 ring-teal-50">{initials || <UserRound size={25} />}</div>}
                 <div className="min-w-0"><span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-teal-800"><ShieldCheck size={11} />Patient</span><h2 className="mt-1.5 break-words text-xl font-bold leading-tight tracking-tight text-[#1A365D]">{patient.name}</h2><div className="mt-1 flex items-center gap-1.5 text-xs text-slate-500"><span>Patient ID</span><span className="font-mono font-semibold text-slate-700">{patientCode}</span><button type="button" className="grid h-6 w-6 place-items-center rounded-md text-slate-400 transition hover:bg-teal-50 hover:text-teal-700" title="Copy patient ID" aria-label="Copy patient ID" onClick={() => { void navigator.clipboard.writeText(patientCode).then(() => onToast("Patient ID copied.")).catch(() => onToast("Could not copy patient ID.")); }}><Copy size={13} /></button></div></div>
               </div>
-              {canWrite && <button type="button" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 text-slate-500 transition hover:border-teal-300 hover:text-teal-700" aria-label="Edit patient profile" title="Edit patient profile" onClick={() => { setProfile(patient); setEditOpen(true); }}><Pencil size={16} /></button>}
+              {canWrite && <button type="button" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 text-slate-500 transition hover:border-teal-300 hover:text-teal-700" aria-label="Edit patient profile" title="Edit patient profile" onClick={() => { setProfile(patient); setProfileValidationAttempted(false); setEditOpen(true); }}><Pencil size={16} /></button>}
             </div>
 
             <div className="mt-6 space-y-4 border-y border-slate-100 py-4">
@@ -683,17 +732,17 @@ export function PatientDetailPage({ patientId, role, permissions, onToast, onAud
         </section>
         <section className="min-w-0 rounded-[24px] border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"><SectionHeading icon={<ClipboardList size={17} />} title="Daily routine" subtitle="Selected care steps from this patient's saved plans." />{canWrite && <button type="button" className="button button-secondary w-full sm:w-auto" disabled={!details.assessments.length} onClick={openRoutineBuilder}><Plus size={14} />Add routine</button>}</div>
-          {savedRoutineSteps.length ? <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">{savedRoutineSteps.map((step, index) => {
+          {savedRoutineSteps.length ? <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">{savedRoutineSteps.map(({ treatment, step, index }) => {
             const option = routineOptions.find((item) => item.title === step.title);
-            return <article key={`${step.title}-${index}`} className="flex min-w-0 items-center gap-3 rounded-2xl border border-slate-100 bg-[#FAFBFD] p-3"><CareArtwork kind={option?.art ?? "scalp"} className="h-[56px] w-[66px] shrink-0 rounded-xl" /><div className="min-w-0"><p className="text-xs font-semibold text-[#1A365D]">{step.title}</p><p className="mt-1 text-[10px] leading-4 text-slate-500">{[step.time_of_day, step.category, step.subtitle].filter(Boolean).join(" · ")}</p></div></article>;
+            return <article key={`${treatment.id}-${step.title}-${index}`} className="flex min-w-0 items-center gap-3 rounded-2xl border border-slate-100 bg-[#FAFBFD] p-3"><CareArtwork kind={option?.art ?? "scalp"} className="h-[56px] w-[66px] shrink-0 rounded-xl" /><div className="min-w-0 flex-1"><p className="text-xs font-semibold text-[#1A365D]">{step.title}</p><p className="mt-1 text-[10px] leading-4 text-slate-500">{[step.time_of_day, step.category, step.subtitle].filter(Boolean).join(" · ")}</p><p className="mt-1 text-[9px] text-slate-400">{treatment.treatment_name} · Updated {formatDate(treatment.updated_at || treatment.date)}</p>{treatment.status === "withdrawn" && <p className="mt-1 text-[10px] font-semibold text-amber-700">Withdrawn · {treatment.withdrawn_reason || "No reason provided"}</p>}</div>{index === 0 && canWrite && treatment.status !== "withdrawn" && <div className="flex shrink-0 flex-col gap-1"><button type="button" className="rounded-lg p-2 text-slate-500 hover:bg-white hover:text-teal-700" aria-label={`Edit ${treatment.treatment_name}`} onClick={() => openRoutineBuilder(treatment)}><Pencil size={14} /></button><button type="button" className="rounded-lg p-2 text-slate-500 hover:bg-rose-50 hover:text-rose-700" aria-label={`Withdraw ${treatment.treatment_name}`} onClick={() => { setWithdrawalTarget(treatment); setWithdrawalReason(""); }}><Trash2 size={14} /></button></div>}</article>;
           })}</div> : <EmptyState icon={<ClipboardList size={19} />} title="No routine suggestions yet" detail="Create separate morning, evening or weekly care steps for the patient." />}
         </section>
 
         <section className="min-w-0 rounded-[24px] border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"><SectionHeading icon={<FileCheck2 size={17} />} title="Diet suggestions" subtitle="Meal ideas saved separately from medicines and routines." />{canWrite && <button type="button" className="button button-secondary w-full sm:w-auto" disabled={!details.assessments.length} onClick={openDietBuilder}><Plus size={14} />Add diet suggestion</button>}</div>
-          {savedDietMeals.length ? <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">{savedDietMeals.map((meal, index) => {
+          {savedDietMeals.length ? <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">{savedDietMeals.map(({ treatment, meal, index }) => {
             const option = dietOptions.find((item) => item.name === meal.name);
-            return <article key={`${meal.type}-${meal.name}-${index}`} className="flex min-w-0 items-center gap-3 rounded-2xl border border-slate-100 bg-[#FAFBFD] p-3"><CareArtwork kind={option?.art ?? (meal.type.toLowerCase() === "snack" ? "snack" : "lunch")} className="h-[56px] w-[66px] shrink-0 rounded-xl" /><div className="min-w-0"><p className="text-[10px] font-bold uppercase tracking-wide text-teal-700">{meal.type}</p><p className="mt-0.5 text-xs font-semibold text-[#1A365D]">{meal.name}</p><p className="mt-1 text-[10px] leading-4 text-slate-500">{[meal.nutrients, meal.benefit].filter(Boolean).join(" · ")}</p></div></article>;
+            return <article key={`${treatment.id}-${meal.type}-${meal.name}-${index}`} className="flex min-w-0 items-center gap-3 rounded-2xl border border-slate-100 bg-[#FAFBFD] p-3"><CareArtwork kind={option?.art ?? (meal.type.toLowerCase() === "snack" ? "snack" : "lunch")} className="h-[56px] w-[66px] shrink-0 rounded-xl" /><div className="min-w-0 flex-1"><p className="text-[10px] font-bold uppercase tracking-wide text-teal-700">{meal.type}</p><p className="mt-0.5 text-xs font-semibold text-[#1A365D]">{meal.name}</p><p className="mt-1 text-[10px] leading-4 text-slate-500">{[meal.nutrients, meal.benefit].filter(Boolean).join(" · ")}</p><p className="mt-1 text-[9px] text-slate-400">{treatment.treatment_name} · Updated {formatDate(treatment.updated_at || treatment.date)}</p>{treatment.status === "withdrawn" && <p className="mt-1 text-[10px] font-semibold text-amber-700">Withdrawn · {treatment.withdrawn_reason || "No reason provided"}</p>}</div>{index === 0 && canWrite && treatment.status !== "withdrawn" && <div className="flex shrink-0 flex-col gap-1"><button type="button" className="rounded-lg p-2 text-slate-500 hover:bg-white hover:text-teal-700" aria-label={`Edit ${treatment.treatment_name}`} onClick={() => openDietBuilder(treatment)}><Pencil size={14} /></button><button type="button" className="rounded-lg p-2 text-slate-500 hover:bg-rose-50 hover:text-rose-700" aria-label={`Withdraw ${treatment.treatment_name}`} onClick={() => { setWithdrawalTarget(treatment); setWithdrawalReason(""); }}><Trash2 size={14} /></button></div>}</article>;
           })}</div> : <EmptyState icon={<FileCheck2 size={19} />} title="No diet suggestions yet" detail="Add meal ideas that match the patient's assessment and dietary needs." />}
         </section>
       </div>
@@ -712,12 +761,18 @@ export function PatientDetailPage({ patientId, role, permissions, onToast, onAud
       </div>
       {details.reports.length ? <div className="mt-5 space-y-3">{details.reports.map((report) => {
         const isShared = report.visibility === "Shared";
+        const patientCanView = isShared && report.scanning_status === "clean" && !report.deleted_at;
+        const reportVisibilityLabel = patientCanView
+          ? "Visible to patient"
+          : isShared
+            ? `Shared · not visible (${report.scanning_status || "scan status unknown"})`
+            : "Private";
         const visibilityHistory = report.visibility_history ?? [];
         return <article key={report.id} className="min-w-0 rounded-2xl border border-slate-100 bg-[#FAFBFD] p-3.5">
           <div className="flex min-w-0 items-start gap-3">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-teal-700 shadow-sm"><FileText size={18} /></span>
             <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2"><p className="min-w-0 break-words text-sm font-semibold text-slate-800">{report.title}</p><span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-semibold ${isShared ? "bg-teal-50 text-teal-800" : "bg-slate-100 text-slate-600"}`}>{isShared ? <Eye size={11} /> : <EyeOff size={11} />}{isShared ? "Visible to patient" : "Private"}</span></div>
+              <div className="flex flex-wrap items-center gap-2"><p className="min-w-0 break-words text-sm font-semibold text-slate-800">{report.title}</p><span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-semibold ${patientCanView ? "bg-teal-50 text-teal-800" : "bg-amber-50 text-amber-800"}`}>{patientCanView ? <Eye size={11} /> : <EyeOff size={11} />}{reportVisibilityLabel}</span></div>
               <p className="mt-1 break-all text-[11px] text-slate-500">{report.file_name} · {(report.bytes / 1024).toFixed(0)} KB</p>
               <p className="mt-1 text-[10px] text-slate-400">{formatDate(report.created_at)} · {report.uploaded_by || "Clinic"}{isShared && report.shared_at ? ` · Shared ${formatDate(report.shared_at)}` : ""}</p>
             </div>
@@ -763,18 +818,23 @@ export function PatientDetailPage({ patientId, role, permissions, onToast, onAud
                 <div className="mt-1 flex flex-wrap items-center gap-2">
                   <p className="font-mono text-sm font-bold text-[#1A365D]">{viewedAssessment.reference_no || `Assessment ${viewedAssessment.id}`}</p>
                   {(() => {
-                    const status = String(viewedAssessment.status || (details.treatments.length ? "reviewed" : "submitted"));
-                    const isReviewed = status === "reviewed" || details.treatments.some((t) => t.reference_no === viewedAssessment.reference_no);
+                    const status = String(viewedAssessment.status || "submitted");
+                    const isReviewed = status === "reviewed";
                     const isUnderReview = status === "under_review";
                     const isArchived = status === "archived";
-                    const aiStatus = String(viewedAssessment.ai_assessment_status || (viewedAssessment.ai_assessment ? "ready" : "not_available"));
-                    const aiStatusLabel: Record<string, string> = { queued: "AI queued", processing: "AI processing", ready: "AI ready", failed: "AI needs retry", not_available: "AI status unavailable" };
+                    const nestedAiStatus = isRecord(viewedAssessment.ai_assessment)
+                      ? String(viewedAssessment.ai_assessment.ai_status || "")
+                      : "";
+                    const aiStatus = nestedAiStatus === "unavailable"
+                      ? "unavailable"
+                      : nestedAiStatus || String(viewedAssessment.ai_assessment_status || (viewedAssessment.ai_assessment ? "ready" : "not_available"));
+                    const aiStatusLabel: Record<string, string> = { queued: "AI queued", processing: "AI processing", ready: "AI ready", failed: "AI needs retry", unavailable: "AI unavailable", clinician_review_required: "Clinical review required", not_available: "AI status unavailable" };
                     return (
                       <>
                         <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
                           isArchived ? "bg-slate-100 text-slate-700" : isReviewed ? "bg-emerald-100 text-emerald-800" : isUnderReview ? "bg-blue-100 text-blue-800" : "bg-amber-100 text-amber-800"
                         }`}>
-                          {isArchived ? "Archived" : isReviewed ? "Reviewed & Prescribed" : isUnderReview ? "Under Review" : "Awaiting Doctor Review"}
+                          {isArchived ? "Archived" : isReviewed ? "Reviewed" : isUnderReview ? "Under Review" : "Awaiting Doctor Review"}
                         </span>
                         <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
                           aiStatus === "ready" ? "bg-emerald-50 text-emerald-700" : aiStatus === "failed" ? "bg-rose-50 text-rose-700" : aiStatus === "queued" || aiStatus === "processing" ? "bg-blue-50 text-blue-700" : "bg-slate-100 text-slate-600"
@@ -888,7 +948,11 @@ export function PatientDetailPage({ patientId, role, permissions, onToast, onAud
 
 
     {editOpen && <Modal title="Edit patient profile" description="Update the personal details used across the clinic workspace." submitLabel={savingProfile ? "Saving…" : "Save profile"} submitDisabled={savingProfile} onClose={() => setEditOpen(false)} onSubmit={() => { void saveProfile(); }}>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">{profileFields.map((field) => <label key={field.key} className="block text-xs font-semibold text-slate-600">{field.label}<input autoFocus={field.key === "name"} className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm font-normal text-slate-800 transition-colors" type={field.type} min={field.type === "number" ? 1 : undefined} max={field.type === "number" ? 120 : undefined} maxLength={field.type === "text" ? 120 : undefined} value={String(profile[field.key] ?? "")} disabled={savingProfile} onChange={(event) => setProfile((current) => ({ ...current, [field.key]: field.key === "age" ? (event.target.value ? Number(event.target.value) : null) : event.target.value }))} /></label>)}</div>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">{profileFields.map((field) => {
+        const missingName = field.key === "name" && !String(profile.name ?? "").trim();
+        const showNameError = missingName && profileValidationAttempted;
+        return <label key={field.key} className="block text-xs font-semibold text-slate-600">{field.label}{field.key === "name" && <span className="ml-1 text-rose-600" aria-hidden="true">*</span>}<input autoFocus={field.key === "name"} required={field.key === "name"} aria-required={field.key === "name" ? true : undefined} aria-invalid={showNameError || undefined} aria-describedby={showNameError ? "patient-name-error" : undefined} className={`mt-1.5 w-full rounded-lg border bg-white px-3 py-2.5 text-sm font-normal text-slate-800 transition-colors ${showNameError ? "border-rose-400" : "border-slate-200"}`} type={field.type} min={field.type === "number" ? 1 : undefined} max={field.type === "number" ? 120 : undefined} maxLength={field.type === "text" ? 120 : undefined} value={String(profile[field.key] ?? "")} disabled={savingProfile} onChange={(event) => setProfile((current) => ({ ...current, [field.key]: field.key === "age" ? (event.target.value ? Number(event.target.value) : null) : event.target.value }))} />{showNameError && <span id="patient-name-error" className="mt-1 block text-[11px] font-medium text-rose-700" role="alert">Enter the full name of the patient.</span>}</label>;
+      })}</div>
       <div className="mt-4 rounded-xl bg-slate-50 px-3 py-2.5 text-xs leading-5 text-slate-500">Email and phone are displayed here for reference. They can’t be edited from the admin profile form.</div>
     </Modal>}
 
@@ -946,20 +1010,26 @@ export function PatientDetailPage({ patientId, role, permissions, onToast, onAud
 
     <FullSizeImageViewer image={imageToView} onClose={() => setImageToView(null)} />
 
-    {routineOpen && <Modal className="care-plan-modal" title="Add routine suggestions" description="Choose the care steps to share with the patient." submitLabel={savingCare ? "Saving…" : "Save routine"} submitDisabled={savingCare || !details.assessments.length} onClose={() => setRoutineOpen(false)} onSubmit={submitRoutineSuggestion}>
+    {routineOpen && <Modal className="care-plan-modal" title={editingCarePlan ? "Edit routine plan" : "Add routine suggestions"} description="Choose the care steps to share with the patient." submitLabel={savingCare ? "Saving…" : editingCarePlan ? "Save routine changes" : "Save routine"} submitDisabled={savingCare || (!editingCarePlan && !details.assessments.length)} onClose={() => { setRoutineOpen(false); setEditingCarePlan(null); }} onSubmit={submitRoutineSuggestion}>
       <p className="mb-3 rounded-xl bg-[#F4F8FB] px-3 py-2 text-xs text-slate-600">Linked assessment: <span className="font-semibold text-[#1A365D]">{selectedAssessment || "Select an assessment in the Hair assessment card"}</span></p>
       <CareSearch value={routineSearch} onChange={setRoutineSearch} placeholder="Search routine steps…" />
       {filteredRoutineOptions.length ? <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">{filteredRoutineOptions.map((option) => <ImageChoice key={option.id} selected={selectedRoutineIds.includes(option.id)} title={option.title} detail={`${option.time_of_day} · ${option.category}`} art={option.art} onClick={() => setSelectedRoutineIds((current) => current.includes(option.id) ? current.filter((id) => id !== option.id) : [...current, option.id])} />)}</div> : <p className="mt-3 rounded-xl bg-slate-50 p-4 text-center text-xs text-slate-500">No matching routine options.</p>}
-      {customRoutineSteps.map((step, index) => <div key={`custom-routine-${index}`} className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] gap-2 rounded-xl border border-teal-100 bg-teal-50/40 p-3"><div className="grid gap-2 sm:grid-cols-2"><input maxLength={160} value={step.title} onChange={(event) => setCustomRoutineSteps((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, title: event.target.value } : item))} placeholder="Custom step title" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs" /><select value={step.time_of_day} onChange={(event) => setCustomRoutineSteps((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, time_of_day: event.target.value } : item))} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"><option>Morning</option><option>Evening</option><option>Night</option><option>Daily</option><option>Weekly</option></select><input maxLength={500} value={step.subtitle} onChange={(event) => setCustomRoutineSteps((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, subtitle: event.target.value } : item))} placeholder="Patient instructions" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs sm:col-span-2" /></div><button type="button" onClick={() => setCustomRoutineSteps((current) => current.filter((_, itemIndex) => itemIndex !== index))} className="h-9 w-9 rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600" aria-label="Remove custom routine step"><X size={15} /></button></div>)}
+      {customRoutineSteps.map((step, index) => <div key={`custom-routine-${index}`} className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] gap-2 rounded-xl border border-teal-100 bg-teal-50/40 p-3"><div className="grid gap-2 sm:grid-cols-2"><input id={`custom-routine-title-${index}`} aria-label={`Custom step ${index + 1} title`} maxLength={160} value={step.title} onChange={(event) => setCustomRoutineSteps((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, title: event.target.value } : item))} placeholder="Custom step title" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs" /><select id={`custom-routine-time-${index}`} aria-label={`Custom step ${index + 1} time of day`} value={step.time_of_day} onChange={(event) => setCustomRoutineSteps((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, time_of_day: event.target.value } : item))} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"><option>Morning</option><option>Evening</option><option>Night</option><option>Daily</option><option>Weekly</option></select><input id={`custom-routine-instructions-${index}`} aria-label={`Custom step ${index + 1} instructions`} maxLength={500} value={step.subtitle} onChange={(event) => setCustomRoutineSteps((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, subtitle: event.target.value } : item))} placeholder="Patient instructions" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs sm:col-span-2" /></div><button type="button" onClick={() => setCustomRoutineSteps((current) => current.filter((_, itemIndex) => itemIndex !== index))} className="h-9 w-9 rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600" aria-label="Remove custom routine step"><X size={15} /></button></div>)}
       <button type="button" className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-teal-700 hover:text-teal-800" onClick={() => setCustomRoutineSteps((current) => [...current, { title: "", subtitle: "", category: "Custom", time_of_day: "Morning" }])}><Plus size={14} />Add custom routine step</button>
     </Modal>}
 
-    {dietOpen && <Modal className="care-plan-modal" title="Add diet suggestions" description="Choose meal options that fit the patient's assessment and needs." submitLabel={savingCare ? "Saving…" : "Save diet suggestions"} submitDisabled={savingCare || !details.assessments.length} onClose={() => setDietOpen(false)} onSubmit={submitDietSuggestion}>
+    {dietOpen && <Modal className="care-plan-modal" title={editingCarePlan ? "Edit diet plan" : "Add diet suggestions"} description="Choose meal options that fit the patient's assessment and needs." submitLabel={savingCare ? "Saving…" : editingCarePlan ? "Save diet changes" : "Save diet suggestions"} submitDisabled={savingCare || (!editingCarePlan && !details.assessments.length)} onClose={() => { setDietOpen(false); setEditingCarePlan(null); }} onSubmit={submitDietSuggestion}>
       <p className="mb-3 rounded-xl bg-[#F4F8FB] px-3 py-2 text-xs text-slate-600">Linked assessment: <span className="font-semibold text-[#1A365D]">{selectedAssessment || "Select an assessment in the Hair assessment card"}</span></p>
       <CareSearch value={dietSearch} onChange={setDietSearch} placeholder="Search meals or nutrients…" />
       {filteredDietOptions.length ? <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">{filteredDietOptions.map((option) => <ImageChoice key={option.id} selected={selectedDietIds.includes(option.id)} title={`${option.type} · ${option.name}`} detail={[option.nutrients, option.benefit].filter(Boolean).join(" · ")} art={option.art} onClick={() => setSelectedDietIds((current) => current.includes(option.id) ? current.filter((id) => id !== option.id) : [...current, option.id])} />)}</div> : <p className="mt-3 rounded-xl bg-slate-50 p-4 text-center text-xs text-slate-500">No matching meal suggestions.</p>}
-      {customDietMeals.map((meal, index) => <div key={`custom-meal-${index}`} className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] gap-2 rounded-xl border border-teal-100 bg-teal-50/40 p-3"><div className="grid gap-2 sm:grid-cols-[130px_minmax(0,1fr)]"><select value={meal.type} onChange={(event) => setCustomDietMeals((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, type: event.target.value } : item))} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"><option>Breakfast</option><option>Lunch</option><option>Snack</option><option>Dinner</option></select><input maxLength={160} value={meal.name} onChange={(event) => setCustomDietMeals((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, name: event.target.value } : item))} placeholder="Meal suggestion" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs" /><input maxLength={300} value={meal.nutrients} onChange={(event) => setCustomDietMeals((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, nutrients: event.target.value } : item))} placeholder="Nutrients / ingredients" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs sm:col-span-2" /></div><button type="button" onClick={() => setCustomDietMeals((current) => current.filter((_, itemIndex) => itemIndex !== index))} className="h-9 w-9 rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600" aria-label="Remove custom meal"><X size={15} /></button></div>)}
+      {customDietMeals.map((meal, index) => <div key={`custom-meal-${index}`} className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] gap-2 rounded-xl border border-teal-100 bg-teal-50/40 p-3"><div className="grid gap-2 sm:grid-cols-[130px_minmax(0,1fr)]"><select id={`custom-diet-type-${index}`} aria-label={`Custom meal ${index + 1} type`} value={meal.type} onChange={(event) => setCustomDietMeals((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, type: event.target.value } : item))} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"><option>Breakfast</option><option>Lunch</option><option>Snack</option><option>Dinner</option></select><input id={`custom-diet-name-${index}`} aria-label={`Custom meal ${index + 1} meal suggestion`} maxLength={160} value={meal.name} onChange={(event) => setCustomDietMeals((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, name: event.target.value } : item))} placeholder="Meal suggestion" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs" /><input id={`custom-diet-nutrients-${index}`} aria-label={`Custom meal ${index + 1} nutrients and ingredients`} maxLength={300} value={meal.nutrients} onChange={(event) => setCustomDietMeals((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, nutrients: event.target.value } : item))} placeholder="Nutrients / ingredients" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs sm:col-span-2" /></div><button type="button" onClick={() => setCustomDietMeals((current) => current.filter((_, itemIndex) => itemIndex !== index))} className="h-9 w-9 rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600" aria-label="Remove custom meal"><X size={15} /></button></div>)}
       <button type="button" className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-teal-700 hover:text-teal-800" onClick={() => setCustomDietMeals((current) => [...current, { type: "Breakfast", name: "", nutrients: "", benefit: "" }])}><Plus size={14} />Add custom meal</button>
+    </Modal>}
+
+    {withdrawalTarget && <Modal className="care-plan-modal" title="Withdraw care plan" description="The plan will be marked withdrawn and kept in the patient record for audit history." submitLabel={savingCare ? "Withdrawing…" : "Withdraw plan"} submitVariant="danger" submitDisabled={savingCare || withdrawalReason.trim().length < 5} onClose={() => { if (!savingCare) { setWithdrawalTarget(null); setWithdrawalReason(""); } }} onSubmit={() => { void withdrawCarePlan(); }}>
+      <p className="rounded-xl bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-900">{withdrawalTarget.treatment_name}{withdrawalTarget.reference_no ? ` · ${withdrawalTarget.reference_no}` : ""}</p>
+      <label className="mt-3 block text-xs font-semibold text-slate-600">Reason for withdrawal<textarea autoFocus rows={3} maxLength={500} value={withdrawalReason} onChange={(event) => setWithdrawalReason(event.target.value)} placeholder="Explain why this care plan should stop" className="mt-1.5 w-full resize-y rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-normal" disabled={savingCare} aria-required="true" /></label>
+      <p className="mt-1 text-[10px] text-slate-400">Enter at least 5 characters. This action preserves the plan and records the reason.</p>
     </Modal>}
 
     {reportOpen && <Modal title="Upload patient report" description="The file and report name are sent together. It stays private unless you choose to share it now." submitLabel={uploadingReport ? "Uploading…" : shareReportOnUpload ? "Upload & notify patient" : "Upload private report"} submitDisabled={uploadingReport || !reportFile || !reportTitle.trim() || (shareReportOnUpload && (!canShareReports || !uploadConsentConfirmed))} onClose={() => { if (!uploadingReport) setReportOpen(false); }} onSubmit={() => { void uploadReport(); }}>

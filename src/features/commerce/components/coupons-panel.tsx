@@ -20,6 +20,17 @@ export function CouponsPanel({ coupons, products, onCouponsChange, onToast }: { 
   const [isDeleting, setIsDeleting] = useState(false);
   const activeCoupons = coupons.filter((coupon) => coupon.status === "Active").length;
   const redemptions = coupons.reduce((sum, coupon) => sum + coupon.uses, 0);
+  const hasTrackedSales = coupons.some((c) => {
+    const raw = (c as unknown as Record<string, unknown>).discountedSales ?? (c as unknown as Record<string, unknown>).discounted_sales ?? (c as unknown as Record<string, unknown>).salesImpact;
+    return raw !== undefined && raw !== null && Number.isFinite(Number(raw));
+  });
+  const totalDiscountedSales = hasTrackedSales
+    ? coupons.reduce((sum, c) => {
+        const raw = (c as unknown as Record<string, unknown>).discountedSales ?? (c as unknown as Record<string, unknown>).discounted_sales ?? (c as unknown as Record<string, unknown>).salesImpact;
+        const n = Number(raw);
+        return Number.isFinite(n) ? sum + n : sum;
+      }, 0)
+    : null;
   const reset = () => { setCode(makeCode()); setDiscountType("percent"); setDiscountValue("15"); setAppliesTo("All products"); setMinimumOrder("999"); setMaxUses("250"); setExpiresOn("2026-12-31"); };
 
   const createCoupon = async () => {
@@ -103,7 +114,7 @@ export function CouponsPanel({ coupons, products, onCouponsChange, onToast }: { 
     <div className="kpi-grid commerce-metrics grid grid-cols-2 gap-3 lg:grid-cols-3">
       <MiniMetric icon={<TicketPercent size={15} />} label="Active offers" value={String(activeCoupons)} note="Available at checkout" />
       <MiniMetric icon={<BadgePercent size={15} />} label="Total redemptions" value={redemptions.toLocaleString("en-IN")} note="Across all listed codes" />
-      <MiniMetric icon={<Check size={15} />} label="Discounted sales" value="—" note="Sales impact is not available from the coupon API" />
+      <MiniMetric icon={<Check size={15} />} label="Discounted sales" value={totalDiscountedSales !== null ? formatCurrency(totalDiscountedSales) : "Unavailable"} note={totalDiscountedSales !== null ? "Total sales with coupon applied" : "Sales impact is not currently tracked by coupon API"} />
     </div>
     <div className="notice coupon-guidance"><WandSparkles size={14} /><span>Choose a product, percentage or fixed amount, minimum spend, usage limit, and end date. Active coupons apply in real time during checkout.</span></div>
     <section className="card commerce-list-card"><div className="section-row"><div><h2 className="card-title">Offer codes</h2><p className="card-note">Offers customers can enter during checkout</p></div><span className="small-caption">{coupons.length} total</span></div>

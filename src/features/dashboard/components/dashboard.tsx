@@ -5,6 +5,7 @@ import {
   ArrowRight,
   BellRing,
   CalendarCheck2,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
@@ -358,6 +359,49 @@ export function Dashboard({
     }
   };
 
+  const updateAppointmentPayment = async (
+    booking: BookingRecord,
+    paymentStatus: "Paid" | "Pending",
+    paymentMethod = "Cash",
+  ) => {
+    try {
+      const payload: Record<string, any> = { payment_status: paymentStatus };
+      if (paymentStatus === "Paid") {
+        payload.payment_method = paymentMethod;
+      }
+      const response = await fetch(
+        `/api/admin/appointments/${encodeURIComponent(booking.id)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+          cache: "no-store",
+        },
+      );
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        onToast(result.message || "Could not update payment status.");
+        return;
+      }
+      const updated: BookingRecord = {
+        ...booking,
+        paymentStatus,
+        paymentMethod: paymentStatus === "Paid" ? paymentMethod : booking.paymentMethod,
+      };
+      setLiveBookings((current) =>
+        current.map((item) => (item.id === booking.id ? updated : item)),
+      );
+      setSelectedBooking(updated);
+      onAudit(
+        `marked payment as ${paymentStatus}`,
+        `${booking.id} · ${booking.customer}`,
+      );
+      onToast(`Payment marked as ${paymentStatus}`);
+    } catch {
+      onToast("Network error updating payment status.");
+    }
+  };
+
   const activityRows = (serverSummary?.recentActivity ?? []).slice(0, 4);
   const queueBars = [
     ...(permitted("assessments.review") &&
@@ -461,7 +505,7 @@ export function Dashboard({
           }
           onClick={
             permitted("assessments.review")
-              ? () => onNavigate("patients", { anchor: "registered-patients" })
+              ? () => onNavigate("tests")
               : undefined
           }
         />
@@ -680,6 +724,9 @@ export function Dashboard({
           onClose={() => setSelectedBooking(null)}
           onOpenPatient={onOpenPatient}
           onAdvance={() => advanceAppointment(selectedBooking)}
+          onUpdatePayment={(status, method) =>
+            updateAppointmentPayment(selectedBooking, status, method)
+          }
           onManage={() => {
             const date = appointmentDate(selectedBooking);
             setSelectedBooking(null);
@@ -1128,7 +1175,24 @@ function AppointmentPatientCard({
         <span className="rounded-md bg-slate-100 px-2.5 py-1 text-xs font-bold text-[#1A365D] border border-slate-200/60">
           {formatBookingTime(booking)}
         </span>
-        <StatusPill status={booking.status} />
+        <div className="flex items-center gap-1.5 flex-wrap justify-end">
+          <StatusPill status={booking.status} />
+          {booking.paymentStatus === "Paid" ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 border border-emerald-200/60">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+              Paid
+            </span>
+          ) : booking.paymentStatus === "Waived" ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2 py-0.5 text-[11px] font-bold text-teal-700 border border-teal-200/60">
+              Free
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700 border border-amber-200/60">
+              <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+              Unpaid
+            </span>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -1146,9 +1210,9 @@ function AppointmentPatientCard({
 }
 
 function RegisteredPatients({
-  patients,
-  totalCount,
-  loadState,
+  patients: initialPatients,
+  totalCount: initialTotalCount,
+  loadState: initialLoadState,
   onOpenPatient,
 }: {
   patients: RegisteredPatient[];
@@ -1157,19 +1221,125 @@ function RegisteredPatients({
   onOpenPatient: (patientId: string) => void;
 }) {
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [page, setPage] = useState(1);
+  const pageSize = 15;
+  const [serverPatients, setServerPatients] = useState<RegisteredPatient[] | null>(null);
+  const [serverTotal, setServerTotal] = useState<number | null>(null);
+  const [isSearching, setIsSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
 
-  const filteredPatients = useMemo(() => {
-    if (!searchQuery.trim()) return patients;
-    const query = searchQuery.trim().toLowerCase();
-    return patients.filter(
-      (patient) =>
-        patient.name.toLowerCase().includes(query) ||
-        patient.patientCode.toLowerCase().includes(query) ||
-        patient.email.toLowerCase().includes(query) ||
-        patient.phone.includes(query) ||
-        patient.city.toLowerCase().includes(query),
-    );
-  }, [patients, searchQuery]);
+  // Debounce search query by 350ms
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(searchQuery.trim());
+      setPage(1);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
+
+  // Server-side search & pagination effect
+  useEffect(() => {
+    // If not searching and on page 1, use initial parent data
+    if (!debouncedQuery && page === 1) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setServerPatients(null);
+      setServerTotal(null);
+      setIsSearching(false);
+      setSearchError(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    setIsSearching(true);
+    setSearchError(null);
+
+    const fetchPatients = async () => {
+      try {
+        const params = new URLSearchParams({
+          page: String(page),
+          limit: String(pageSize),
+        });
+        if (debouncedQuery) {
+          params.set("search", debouncedQuery);
+        }
+        const response = await fetch(`/api/admin/users?${params.toString()}`, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          throw new Error(result?.message || "Failed to search patients.");
+        }
+        const envelope =
+          result?.data && typeof result.data === "object" && !Array.isArray(result.data)
+            ? (result.data as Record<string, unknown>)
+            : null;
+        const candidates = [
+          envelope?.items,
+          envelope?.users,
+          result?.items,
+          result?.users,
+        ];
+        const rawItems = (candidates.find(Array.isArray) as unknown[]) || [];
+        const normalized = rawItems.flatMap((item): RegisteredPatient[] => {
+          if (!item || typeof item !== "object") return [];
+          const user = item as Record<string, unknown>;
+          const name =
+            typeof user.name === "string" && user.name.trim()
+              ? user.name.trim()
+              : "Unnamed patient";
+          return [
+            {
+              id: String(user.id ?? ""),
+              patientCode: String(user.patient_code ?? user.patientCode ?? ""),
+              name,
+              initials: name
+                .split(/\s+/)
+                .map((part) => part[0] || "")
+                .join("")
+                .slice(0, 2)
+                .toUpperCase(),
+              email: typeof user.email === "string" ? user.email : "",
+              phone: typeof user.phone === "string" ? user.phone : "",
+              age: typeof user.age === "number" ? user.age : null,
+              gender: typeof user.gender === "string" ? user.gender : "",
+              city: typeof user.city === "string" ? user.city : "",
+              createdAt:
+                typeof user.created_at === "string"
+                  ? user.created_at
+                  : typeof user.createdAt === "string"
+                    ? user.createdAt
+                    : "",
+            },
+          ];
+        });
+        const total = Number(envelope?.total ?? result?.meta?.total ?? result?.total);
+        setServerPatients(normalized);
+        setServerTotal(Number.isFinite(total) && total >= 0 ? total : normalized.length);
+      } catch (err) {
+        if (!controller.signal.aborted) {
+          setSearchError(err instanceof Error ? err.message : "Search failed.");
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsSearching(false);
+        }
+      }
+    };
+
+    void fetchPatients();
+    return () => controller.abort();
+  }, [debouncedQuery, page]);
+
+  const activePatients = serverPatients !== null ? serverPatients : initialPatients;
+  const activeTotal = serverTotal !== null ? serverTotal : initialTotalCount;
+  const activeLoadState = isSearching
+    ? "loading"
+    : searchError
+      ? "error"
+      : initialLoadState;
+  const totalPages = Math.max(1, Math.ceil(activeTotal / pageSize));
 
   return (
     <section
@@ -1189,18 +1359,23 @@ function RegisteredPatients({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          {/* Client-side Live Search Filter */}
-          <div className="relative w-full sm:w-64">
+          {/* Server-side Debounced Search */}
+          <div className="relative w-full sm:w-72">
+            <label htmlFor="dashboard-patient-search" className="sr-only">
+              Search registered patients
+            </label>
             <Search
               size={14}
               className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
             />
             <input
+              id="dashboard-patient-search"
+              aria-label="Search registered patients"
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by name, ID, phone…"
-              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-1.5 pl-9 pr-8 text-xs text-slate-800 placeholder:text-slate-400 transition-colors"
+              placeholder="Search by name, ID, phone, city…"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-1.5 pl-9 pr-8 text-xs text-slate-800 placeholder:text-slate-400 transition-colors focus:bg-white focus:outline-none focus:ring-1 focus:ring-teal-500"
             />
             {searchQuery && (
               <button
@@ -1213,15 +1388,19 @@ function RegisteredPatients({
               </button>
             )}
           </div>
-          {loadState === "ready" && (
-            <span className="rounded-full bg-slate-100 border border-slate-200 px-3 py-1 text-xs font-bold text-[#1A365D]">
-              {totalCount} {totalCount === 1 ? "patient" : "patients"}
+          {activeLoadState === "ready" && (
+            <span
+              className="rounded-full bg-slate-100 border border-slate-200 px-3 py-1 text-xs font-bold text-[#1A365D]"
+              aria-live="polite"
+            >
+              {activeTotal} {activeTotal === 1 ? "patient" : "patients"}
+              {debouncedQuery ? " found" : ""}
             </span>
           )}
         </div>
       </div>
 
-      {loadState === "loading" ? (
+      {activeLoadState === "loading" ? (
         <div className="p-4 space-y-3" aria-hidden="true">
           {Array.from({ length: 5 }).map((_, idx) => (
             <div
@@ -1242,96 +1421,127 @@ function RegisteredPatients({
             </div>
           ))}
         </div>
-      ) : loadState === "error" ? (
+      ) : activeLoadState === "error" ? (
         <div className="p-8 text-center text-xs text-rose-600 bg-rose-50/50 m-4 rounded-xl border border-rose-100">
-          Patient directory is currently unavailable from the server.
+          {searchError || "Patient directory is currently unavailable from the server."}
         </div>
-      ) : filteredPatients.length ? (
-        <div className="table-wrap">
-          <table className="w-full min-w-[760px]">
-            <thead>
-              <tr className="bg-slate-50/70 border-b border-slate-100 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                <th className="py-3 px-4 w-[28%]">Patient</th>
-                <th className="py-3 px-4 w-[24%]">Contact</th>
-                <th className="py-3 px-4 w-[16%]">Demographics</th>
-                <th className="py-3 px-4 w-[14%]">City</th>
-                <th className="py-3 px-4 w-[14%]">Registered</th>
-                <th className="py-3 px-4 w-[4%]" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {filteredPatients.map((patient) => (
-                <tr
-                  key={patient.id}
-                  className="hover:bg-slate-50/70 transition-colors"
-                >
-                  <td className="py-3 px-4">
-                    <button
-                      type="button"
-                      className="group flex items-center gap-3 text-left w-full focus:outline-none"
-                      onClick={() =>
-                        onOpenPatient(patient.patientCode || patient.id)
-                      }
-                      aria-label={`Open ${patient.name} patient profile`}
-                    >
-                      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#1A365D] to-[#2E486D] text-white text-[11px] font-bold shadow-xs">
-                        {patient.initials}
-                      </span>
-                      <div className="min-w-0">
-                        <span className="block truncate text-xs font-bold text-[#1A365D] group-hover:text-teal-600 transition-colors">
-                          {patient.name}
+      ) : activePatients.length ? (
+        <>
+          <div className="table-wrap">
+            <table className="w-full min-w-[760px]">
+              <thead>
+                <tr className="bg-slate-50/70 border-b border-slate-100 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  <th className="py-3 px-4 w-[28%]">Patient</th>
+                  <th className="py-3 px-4 w-[24%]">Contact</th>
+                  <th className="py-3 px-4 w-[16%]">Demographics</th>
+                  <th className="py-3 px-4 w-[14%]">City</th>
+                  <th className="py-3 px-4 w-[14%]">Registered</th>
+                  <th className="py-3 px-4 w-[4%]" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {activePatients.map((patient) => (
+                  <tr
+                    key={patient.id}
+                    className="hover:bg-slate-50/70 transition-colors"
+                  >
+                    <td className="py-3 px-4">
+                      <button
+                        type="button"
+                        className="group flex items-center gap-3 text-left w-full focus:outline-none"
+                        onClick={() =>
+                          onOpenPatient(patient.patientCode || patient.id)
+                        }
+                        aria-label={`Open ${patient.name} patient profile`}
+                      >
+                        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#1A365D] to-[#2E486D] text-white text-[11px] font-bold shadow-xs">
+                          {patient.initials}
                         </span>
-                        <span className="mt-0.5 inline-block font-mono text-[10px] font-medium text-slate-500 bg-slate-100 px-1.5 py-0.2 rounded border border-slate-200/60">
-                          {patient.patientCode || patient.id}
+                        <div className="min-w-0">
+                          <span className="block truncate text-xs font-bold text-[#1A365D] group-hover:text-teal-600 transition-colors">
+                            {patient.name}
+                          </span>
+                          <span className="mt-0.5 inline-block font-mono text-[10px] font-medium text-slate-500 bg-slate-100 px-1.5 py-0.2 rounded border border-slate-200/60">
+                            {patient.patientCode || patient.id}
+                          </span>
+                        </div>
+                      </button>
+                    </td>
+                    <td className="py-3 px-4 text-xs">
+                      <div className="flex items-center gap-1.5 text-slate-700">
+                        <Mail size={12} className="text-slate-400 shrink-0" />
+                        <span className="truncate">
+                          {patient.email || "No email"}
                         </span>
                       </div>
-                    </button>
-                  </td>
-                  <td className="py-3 px-4 text-xs">
-                    <div className="flex items-center gap-1.5 text-slate-700">
-                      <Mail size={12} className="text-slate-400 shrink-0" />
-                      <span className="truncate">
-                        {patient.email || "No email"}
+                      <div className="flex items-center gap-1.5 text-slate-500 mt-1 text-[11px]">
+                        <Phone size={12} className="text-slate-400 shrink-0" />
+                        <span>{patient.phone || "No phone"}</span>
+                      </div>
+                    </td>
+                    <td className="py-3 px-4">
+                      <span className="inline-flex items-center rounded-full bg-blue-50 border border-blue-100/70 px-2.5 py-0.5 text-[11px] font-semibold text-[#1A365D]">
+                        {[patient.age ? `${patient.age} yrs` : "", patient.gender]
+                          .filter(Boolean)
+                          .join(" · ") || "—"}
                       </span>
-                    </div>
-                    <div className="flex items-center gap-1.5 text-slate-500 mt-1 text-[11px]">
-                      <Phone size={12} className="text-slate-400 shrink-0" />
-                      <span>{patient.phone || "No phone"}</span>
-                    </div>
-                  </td>
-                  <td className="py-3 px-4">
-                    <span className="inline-flex items-center rounded-full bg-blue-50 border border-blue-100/70 px-2.5 py-0.5 text-[11px] font-semibold text-[#1A365D]">
-                      {[patient.age ? `${patient.age} yrs` : "", patient.gender]
-                        .filter(Boolean)
-                        .join(" · ") || "—"}
-                    </span>
-                  </td>
-                  <td className="py-3 px-4 text-xs text-slate-600">
-                    <div className="flex items-center gap-1">
-                      <MapPin size={12} className="text-slate-400 shrink-0" />
-                      <span>{patient.city || "—"}</span>
-                    </div>
-                  </td>
-                  <td className="py-3 px-4 text-xs text-slate-500 font-medium">
-                    {formatRegistrationDate(patient.createdAt)}
-                  </td>
-                  <td className="py-3 px-4 text-right">
-                    <button
-                      type="button"
-                      className="grid h-7 w-7 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-teal-600 transition"
-                      aria-label={`Open ${patient.name}`}
-                      onClick={() =>
-                        onOpenPatient(patient.patientCode || patient.id)
-                      }
-                    >
-                      <ArrowRight size={14} />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                    </td>
+                    <td className="py-3 px-4 text-xs text-slate-600">
+                      <div className="flex items-center gap-1">
+                        <MapPin size={12} className="text-slate-400 shrink-0" />
+                        <span>{patient.city || "—"}</span>
+                      </div>
+                    </td>
+                    <td className="py-3 px-4 text-xs text-slate-500 font-medium">
+                      {formatRegistrationDate(patient.createdAt)}
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      <button
+                        type="button"
+                        className="grid h-7 w-7 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-teal-600 transition"
+                        aria-label={`Open ${patient.name}`}
+                        onClick={() =>
+                          onOpenPatient(patient.patientCode || patient.id)
+                        }
+                      >
+                        <ArrowRight size={14} />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {totalPages > 1 && (
+            <div className="flex items-center justify-between border-t border-slate-100 px-4 py-3 bg-slate-50/50 text-xs text-slate-600">
+              <span>
+                Page {page} of {totalPages} ({activeTotal} total)
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  aria-label="Previous page"
+                >
+                  <ChevronLeft size={13} />
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  aria-label="Next page"
+                >
+                  Next
+                  <ChevronRight size={13} />
+                </button>
+              </div>
+            </div>
+          )}
+        </>
       ) : (
         <div className="p-8 text-center text-xs text-slate-500">
           {searchQuery ? (
@@ -1360,6 +1570,7 @@ function AppointmentDetailsDialog({
   onClose,
   onOpenPatient,
   onAdvance,
+  onUpdatePayment,
   onManage,
 }: {
   booking: BookingRecord;
@@ -1367,6 +1578,7 @@ function AppointmentDetailsDialog({
   onClose: () => void;
   onOpenPatient: (patientId: string) => void;
   onAdvance: () => void;
+  onUpdatePayment?: (status: "Paid" | "Pending", method?: string) => void;
   onManage: () => void;
 }) {
   const [isClosing, setIsClosing] = useState(false);
@@ -1505,6 +1717,31 @@ function AppointmentDetailsDialog({
               <ArrowRight size={14} />
             </button>
           )}
+          {onUpdatePayment &&
+            booking.paymentStatus !== "Paid" &&
+            booking.paymentStatus !== "Waived" && (
+              <button
+                type="button"
+                className="button button-secondary text-emerald-700 border-emerald-200 hover:bg-emerald-50"
+                onClick={() => onUpdatePayment("Paid", "Cash")}
+              >
+                <CheckCircle2 size={14} className="text-emerald-600" />
+                Mark as Paid (Cash)
+              </button>
+            )}
+          {onUpdatePayment &&
+            booking.paymentStatus === "Paid" &&
+            !["cashfree", "razorpay"].includes(
+              String(booking.paymentMethod || "").toLowerCase(),
+            ) && (
+              <button
+                type="button"
+                className="button button-ghost text-amber-700 hover:bg-amber-50"
+                onClick={() => onUpdatePayment("Pending")}
+              >
+                Mark as Unpaid
+              </button>
+            )}
           <button
             type="button"
             className="button button-secondary"

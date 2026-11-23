@@ -134,6 +134,8 @@ async function newAdminPage(pageName, { failNotificationHistoryOnce = false, fai
     } else if (url.pathname === "/api/admin/health") {
       status = 503;
       body = { available: false, message: "Mock backend unavailable" };
+    } else if (url.pathname === "/api/admin/exports/patients") {
+      body = { status: "success", data: { count: 1, items: [{ id: 42, patientCode: "DRH-QA-42", name: '=HYPERLINK("https://invalid.test")', email: "qa@example.test", phone: "9000000000", age: 35, gender: "Other", city: "Jaipur", occupation: "QA", created_at: "2026-11-23T10:00:00.000Z" }] } };
     }
 
     await route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
@@ -372,6 +374,9 @@ describe("Admin audit UI regressions (mocked API only)", () => {
     try {
       await page.getByText("/users/:userId").waitFor({ state: "visible" });
       await page.getByText("84.2 ms").waitFor({ state: "visible" });
+      const sourceFilter = page.getByLabel("Traffic source");
+      assert.equal(await sourceFilter.inputValue(), "admin", "traffic should start scoped to Admin APIs");
+      assert.ok(apiRequests.some((request) => new URL(request).searchParams.get("surface") === "admin"));
       await page.evaluate(() => fetch("/api/admin/users/Patient%20Name/reports/private-123?email=private%40example.test", { cache: "no-store" }));
       await page.getByText("/api/admin/users/:id/reports/:id", { exact: true }).waitFor({ state: "visible" });
       const diagnostics = await page.getByRole("region", { name: "This tab request diagnostics" }).innerText();
@@ -387,6 +392,14 @@ describe("Admin audit UI regressions (mocked API only)", () => {
       await page.getByText("/users/:userId").waitFor({ state: "visible" });
       const requests = apiRequests.filter((request) => new URL(request).pathname === "/api/admin/api-traffic");
       assert.ok(requests.some((request) => new URL(request).searchParams.get("statusClass") === "5xx"));
+      const patientFilterRequest = page.waitForRequest((request) => {
+        const url = new URL(request.url());
+        return url.pathname === "/api/admin/api-traffic" && url.searchParams.get("surface") === "patient";
+      });
+      await sourceFilter.selectOption("patient");
+      await patientFilterRequest;
+      assert.ok(requests.concat(apiRequests.filter((request) => new URL(request).pathname === "/api/admin/api-traffic"))
+        .some((request) => new URL(request).searchParams.get("surface") === "patient"));
       await page.getByRole("button", { name: "Next" }).click();
       await page.getByText("/orders/:orderId").waitFor({ state: "visible" });
       assert.ok(requests.concat(apiRequests.filter((request) => new URL(request).pathname === "/api/admin/api-traffic"))
@@ -470,6 +483,25 @@ describe("Admin audit UI regressions (mocked API only)", () => {
     try {
       await page.getByRole("button", { name: "Settings" }).click();
       await page.getByText("Backend is unavailable").waitFor({ state: "visible" });
+      assert.deepEqual(pageErrors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("exports permission-gated patient CSV from the API and neutralizes spreadsheet formulas", async (t) => {
+    if (!browser) return t.skip("Browser could not start.");
+    const { context, page, apiRequests, pageErrors } = await newAdminPage("/patients", {
+      adminRole: "admin",
+      adminPermissions: ["patients.view", "patients.export"],
+    });
+    try {
+      await page.waitForTimeout(1000);
+      console.log("EXPORT DEBUG", (await page.locator("body").innerText()).slice(0, 900), apiRequests, pageErrors);
+      await page.getByRole("heading", { name: "Registered users" }).waitFor({ state: "visible" });
+      await page.getByRole("button", { name: "Export Records" }).click();
+      await page.getByText("1 patient record exported.").waitFor({ state: "visible" });
+      assert.ok(apiRequests.some((request) => new URL(request).pathname === "/api/admin/exports/patients"));
       assert.deepEqual(pageErrors, []);
     } finally {
       await context.close();

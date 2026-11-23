@@ -83,6 +83,7 @@ function CareOperationsPage({
   const [apiPatientState, setApiPatientState] = useState<"loading" | "ready" | "error">("loading");
   const [apiPatientError, setApiPatientError] = useState("");
   const [reloadPatients, setReloadPatients] = useState(0);
+  const [exportingPatients, setExportingPatients] = useState(false);
   const patients = apiPatients;
 
   const [apiBookings, setApiBookings] = useState<BookingRecord[]>([]);
@@ -118,6 +119,45 @@ function CareOperationsPage({
   const [holidayToReopen, setHolidayToReopen] = useState<string | null>(null);
   const [clinicHolidays, setClinicHolidays] = useState<string[]>([]);
   const [reloadHolidays, setReloadHolidays] = useState(0);
+
+  const exportPatientRecords = async () => {
+    if (!permissions.includes("patients.export") || exportingPatients) return;
+    setExportingPatients(true);
+    try {
+      const response = await fetch("/api/admin/exports/patients", { cache: "no-store" });
+      const payload: unknown = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const message = payload && typeof payload === "object" && "message" in payload && typeof payload.message === "string"
+          ? payload.message
+          : "Patient records could not be exported.";
+        throw new Error(message);
+      }
+      const data = payload && typeof payload === "object" && "data" in payload && payload.data && typeof payload.data === "object"
+        ? payload.data as { items?: unknown[]; count?: number }
+        : null;
+      const rows = Array.isArray(data?.items) ? data.items.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object" && !Array.isArray(item))) : [];
+      const columns = ["id", "patientCode", "name", "email", "phone", "age", "gender", "city", "occupation", "created_at"] as const;
+      const csvCell = (value: unknown) => {
+        let text = value == null ? "" : String(value);
+        if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+        return `"${text.replaceAll('"', '""')}"`;
+      };
+      const csv = [columns.map(csvCell).join(","), ...rows.map((row) => columns.map((column) => csvCell(row[column])).join(","))].join("\r\n");
+      const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `dr-hair-patient-records-${new Date().toISOString().slice(0, 10)}.csv`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const count = Number(data?.count ?? rows.length);
+      onAudit("exported patient records", `${count} patient records`);
+      onToast(`${count} patient record${count === 1 ? "" : "s"} exported.`);
+    } catch (cause) {
+      onToast(cause instanceof Error ? cause.message : "Patient records could not be exported.");
+    } finally {
+      setExportingPatients(false);
+    }
+  };
   const [newHolidayDate, setNewHolidayDate] = useState("");
   const [appointmentDate, setAppointmentDate] = useState("");
   const [appointmentSlot, setAppointmentSlot] = useState("");
@@ -160,8 +200,10 @@ function CareOperationsPage({
         } as ClinicSchedule : null);
       }
       if (!controller.signal.aborted && billingResponse.ok) {
-        const fee = Number(billingBody.data?.consultation_fee);
-        setClinicBillingFee(Number.isFinite(fee) ? fee : null);
+        const rawFee = billingBody.data?.consultation_fee;
+        const isConfigured = Boolean(billingBody.data?.configured ?? (rawFee !== null && rawFee !== undefined));
+        const parsedFee = (rawFee !== null && rawFee !== undefined && rawFee !== "") ? Number(rawFee) : null;
+        setClinicBillingFee(isConfigured && parsedFee !== null && Number.isFinite(parsedFee) ? parsedFee : null);
       }
     }).catch(() => {});
     return () => controller.abort();
@@ -377,7 +419,7 @@ function CareOperationsPage({
     if (!paymentModalBooking) return;
     setSubmittingPayment(true);
     try {
-      if (paymentActionStatus === "Refunded" && paymentModalBooking.paymentMethod?.toLowerCase() === "razorpay") {
+      if (paymentActionStatus === "Refunded" && paymentModalBooking.paymentMethod?.toLowerCase() === "cashfree") {
         const response = await fetch(`/api/admin/appointments/${encodeURIComponent(paymentModalBooking.id)}/refund`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -386,13 +428,13 @@ function CareOperationsPage({
         });
         const result = await response.json().catch(() => ({}));
         if (!response.ok) {
-          onToast(result.message || "Could not request the Razorpay appointment refund.");
+          onToast(result.message || "Could not request the Cashfree appointment refund.");
           return;
         }
         invalidateCache("/api/admin/appointments");
         const refundStatus = result.data?.refund_status || "pending";
-        onAudit(`requested Razorpay appointment refund (${refundStatus})`, `Appointment ${paymentModalBooking.id}`);
-        onToast(refundStatus === "processed" ? "Razorpay processed the appointment refund." : "Razorpay accepted the appointment refund request; confirmation is pending.");
+        onAudit(`requested Cashfree appointment refund (${refundStatus})`, `Appointment ${paymentModalBooking.id}`);
+        onToast(refundStatus === "processed" ? "Cashfree processed the appointment refund." : "Cashfree accepted the appointment refund request; confirmation is pending.");
         setPaymentModalBooking(null);
         setReloadBookings((c) => c + 1);
         return;
@@ -510,6 +552,9 @@ function CareOperationsPage({
       onQueryChange={setQuery}
       onPageChange={(page) => setPatientPageState({ search: apiSearch, page })}
       onRetry={() => setReloadPatients((value) => value + 1)}
+      canExport={permissions.includes("patients.export")}
+      exporting={exportingPatients}
+      onExport={() => void exportPatientRecords()}
       onOpenPatient={(id) => onOpenPatient ? onOpenPatient(String(id)) : router.push(`/patients/${encodeURIComponent(id)}`)}
     />;
   }
@@ -567,8 +612,16 @@ function CareOperationsPage({
       onToast("Configure clinic hours before scheduling an appointment.");
       return;
     }
+    if (clinicBillingFee == null && appointmentPaymentStatus !== "Waived") {
+      onToast("Appointment billing is unconfigured. Set the consultation fee in billing settings before scheduling paid or pending visits.");
+      return;
+    }
     if (appointmentPaymentStatus !== "Waived" && appointmentFee == null) {
       onToast("Set the consultation fee in appointment billing settings first.");
+      return;
+    }
+    if (appointmentFee === 0 && appointmentPaymentStatus !== "Waived") {
+      onToast("A ₹0 fee requires selecting the 'Waived / Free 1st visit' payment status.");
       return;
     }
 
@@ -769,14 +822,6 @@ function CareOperationsPage({
               Add appointment
             </button>
           </>
-        ) : permissions.includes("patients.export") ? (
-          <button
-            className="button button-secondary"
-            onClick={() => onToast("Clinical export is a demo action until the API is connected.")}
-          >
-            <Download size={14} />
-            Export Records
-          </button>
         ) : undefined}
       />
 
@@ -1193,12 +1238,22 @@ function CareOperationsPage({
 
               {!editingAppointmentId && (
                 <>
+                  {clinicBillingFee == null && (
+                    <div className="sm:col-span-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900" role="alert">
+                      <p className="font-bold">Clinic appointment billing is unconfigured.</p>
+                      <p className="mt-0.5 text-amber-800 leading-relaxed">
+                        Configure consultation fee in billing settings to book Paid or Pending visits, or select &quot;Waived / Free 1st visit&quot;.
+                      </p>
+                    </div>
+                  )}
+
                   <label className="field">
                     <span>Consultation Fee (₹)</span>
                     <input
                       type="number"
                       min={0}
                       step={50}
+                      aria-label="Consultation Fee in Rupees"
                       value={appointmentFee ?? ""}
                       onChange={(e) => setAppointmentFee(e.target.value === "" ? null : Math.max(0, Number(e.target.value)))}
                       placeholder={clinicBillingFee == null ? "Set billing policy first" : String(clinicBillingFee)}
@@ -1208,6 +1263,7 @@ function CareOperationsPage({
                   <label className="field">
                     <span>Payment Status</span>
                     <select
+                      aria-label="Appointment Payment Status"
                       value={appointmentPaymentStatus}
                       onChange={(e) => {
                         const status = e.target.value as typeof appointmentPaymentStatus;
@@ -1288,7 +1344,7 @@ function CareOperationsPage({
         <Modal
           title={`Appointment Payment · ${paymentModalBooking.tokenNumber ?? paymentModalBooking.id}`}
           description={`${paymentModalBooking.customer} · ${paymentModalBooking.doctorName || clinicDoctor} (${paymentModalBooking.date})`}
-          submitLabel={submittingPayment ? "Saving payment…" : paymentActionStatus === "Refunded" && paymentModalBooking.paymentMethod?.toLowerCase() === "razorpay" ? "Request Razorpay refund" : "Save payment record"}
+          submitLabel={submittingPayment ? "Saving payment…" : paymentActionStatus === "Refunded" && paymentModalBooking.paymentMethod?.toLowerCase() === "cashfree" ? "Request Cashfree refund" : "Save payment record"}
           submitDisabled={submittingPayment}
           onClose={() => setPaymentModalBooking(null)}
           onSubmit={handleSavePaymentRecord}
@@ -1398,8 +1454,8 @@ function CareOperationsPage({
                       : "border-slate-200 text-slate-600 hover:text-rose-600 hover:border-rose-200"
                   }`}
                 >
-                  {paymentModalBooking.paymentMethod?.toLowerCase() === "razorpay"
-                    ? (paymentModalBooking.refundPendingAmount ?? 0) > 0 ? "Razorpay refund pending" : "Request a Razorpay refund"
+                  {paymentModalBooking.paymentMethod?.toLowerCase() === "cashfree"
+                    ? (paymentModalBooking.refundPendingAmount ?? 0) > 0 ? "Cashfree refund pending" : "Request a Cashfree refund"
                     : "Record an offline refund"}
                 </button>
               </div>
@@ -1616,6 +1672,9 @@ function PatientDirectory({
   onQueryChange,
   onPageChange,
   onRetry,
+  canExport,
+  exporting,
+  onExport,
   onOpenPatient,
 }: {
   patients: PatientRecord[];
@@ -1628,6 +1687,9 @@ function PatientDirectory({
   onQueryChange: (value: string) => void;
   onPageChange: (page: number) => void;
   onRetry: () => void;
+  canExport: boolean;
+  exporting: boolean;
+  onExport: () => void;
   onOpenPatient: (id: string) => void;
 }) {
   return <div className="page-wrap w-full min-w-0">
@@ -1635,6 +1697,10 @@ function PatientDirectory({
       eyebrow="Patient Directory"
       title="Registered users"
       description="Browse patient profiles from the mobile app. Select a patient to open their full profile, submitted assessments, reports, and treatment suggestions."
+      action={canExport ? <button type="button" className="button button-secondary" onClick={onExport} disabled={exporting}>
+        <Download size={14} />
+        {exporting ? "Exporting…" : "Export Records"}
+      </button> : undefined}
     />
     <section className="card">
       <div className="card-head"><div><h2 className="card-title">Patient profiles</h2><p className="card-note">Search is debounced and results are paginated by the backend.</p></div></div>

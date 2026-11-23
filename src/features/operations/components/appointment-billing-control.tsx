@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Building2, CreditCard, DollarSign, Info, RefreshCw, Save, Sparkles } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { AlertTriangle, Building2, CreditCard, DollarSign, Info, RefreshCw, Save, Sparkles } from "lucide-react";
 import { cachedFetch, invalidateCache, TTL_PROFILES } from "../../shared/lib/api-cache";
 
 export function AppointmentBillingControl({
@@ -15,8 +15,12 @@ export function AppointmentBillingControl({
   const [onlinePayEnabled, setOnlinePayEnabled] = useState(true);
   const [firstAppointmentFree, setFirstAppointmentFree] = useState(false);
   const [fee, setFee] = useState<number | null>(500);
+  const [isConfigured, setIsConfigured] = useState(true);
+  const [zeroFeeWaiverConfirmed, setZeroFeeWaiverConfirmed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [feeError, setFeeError] = useState("");
+  const feeInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -37,7 +41,23 @@ export function AppointmentBillingControl({
         setPayAtClinicEnabled(payAtClinic || !onlinePay);
         setOnlinePayEnabled(onlinePay);
         setFirstAppointmentFree(Boolean(data.first_appointment_free));
-        setFee(typeof data.consultation_fee === "number" && Number.isFinite(data.consultation_fee) ? data.consultation_fee : 500);
+
+        const rawFee = data.consultation_fee;
+        const configured = data.configured !== undefined
+          ? Boolean(data.configured)
+          : (rawFee !== null && rawFee !== undefined && rawFee !== "");
+        setIsConfigured(configured);
+
+        if (configured && rawFee !== null && rawFee !== undefined && rawFee !== "") {
+          const parsed = Number(rawFee);
+          const safeFee = Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+          setFee(safeFee);
+          if (safeFee === 0) setZeroFeeWaiverConfirmed(true);
+        } else if (configured) {
+          setFee(500);
+        } else {
+          setFee(null);
+        }
       })
       .catch(() => { if (active) onToast("Could not load appointment billing settings."); })
       .finally(() => { if (active) setLoading(false); });
@@ -45,12 +65,21 @@ export function AppointmentBillingControl({
   }, [onToast]);
 
   const handleSave = async () => {
+    setFeeError("");
     if (!payAtClinicEnabled && !onlinePayEnabled) {
       onToast("At least one payment option (Pay at Clinic or Online Payment) must be active.");
       return;
     }
     if (fee == null || !Number.isFinite(fee) || fee < 0) {
+      setFeeError("Enter a valid consultation fee (₹0 or greater).");
+      feeInputRef.current?.focus();
       onToast("Enter a valid consultation fee before saving appointment billing.");
+      return;
+    }
+    if (fee === 0 && !zeroFeeWaiverConfirmed) {
+      setFeeError("A ₹0 fee requires checking the explicit zero-fee waiver.");
+      feeInputRef.current?.focus();
+      onToast("Confirm the explicit ₹0 waiver before saving a free consultation policy.");
       return;
     }
     setSaving(true);
@@ -64,15 +93,17 @@ export function AppointmentBillingControl({
           payment_required: onlinePayEnabled && !payAtClinicEnabled,
           consultation_fee: fee,
           first_appointment_free: firstAppointmentFree,
+          zero_fee_waiver: fee === 0 ? true : undefined,
         }),
       });
 
       if (res.ok) {
         invalidateCache("/api/admin/appointments/billing");
+        setIsConfigured(true);
         const modeDesc = payAtClinicEnabled && onlinePayEnabled
           ? "Dual modes (Pay at Clinic & Online Pay active)"
           : onlinePayEnabled
-          ? "Online Pay (Razorpay only)"
+          ? "Online Pay (Cashfree)"
           : "Pay at Clinic only";
         onToast(`Appointment billing updated: ${modeDesc}, Fee ₹${fee}, 1st Visit ${firstAppointmentFree ? "FREE (ON)" : "Paid (OFF)"}.`);
         onAudit(
@@ -92,11 +123,19 @@ export function AppointmentBillingControl({
 
   const statusBadge = () => {
     if (loading) return null;
+    if (!isConfigured || fee == null) {
+      return (
+        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-300">
+          <AlertTriangle size={11} className="text-amber-600" />
+          Billing Unconfigured · Action Required
+        </span>
+      );
+    }
     if (payAtClinicEnabled && onlinePayEnabled) {
       return (
         <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-50 text-teal-700 border border-teal-200">
           <span className="w-1.5 h-1.5 rounded-full bg-teal-500 animate-pulse" />
-          Dual Modes Active (Clinic & Online) · ₹{fee ?? 500}
+          Dual Modes Active (Clinic & Online) · ₹{fee}
         </span>
       );
     }
@@ -104,63 +143,81 @@ export function AppointmentBillingControl({
       return (
         <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
           <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
-          Online Pay Only (Razorpay) · ₹{fee ?? 500}
+          Online Pay Only (Cashfree) · ₹{fee}
         </span>
       );
     }
     return (
       <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
         <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-        Pay at Clinic Only (Desk) · ₹{fee ?? 500}
+        Pay at Clinic Only (Desk) · ₹{fee}
       </span>
     );
   };
 
   const summaryText = () => {
     if (loading) return "Loading billing policy…";
+    if (!isConfigured || fee == null) {
+      return "Billing policy is not configured yet. Configure consultation fee and payment methods below.";
+    }
     const modes = [
       payAtClinicEnabled ? "Pay at clinic (Pending status)" : null,
-      onlinePayEnabled ? "Online pay via Razorpay" : null,
+      onlinePayEnabled ? "Online pay via Cashfree" : null,
     ].filter(Boolean).join(" & ");
-    return `${modes || "No payment option"} · Consultation fee ₹${fee ?? 500}${firstAppointmentFree ? " · First visit free" : ""}`;
+    return `${modes || "No payment option"} · Consultation fee ₹${fee}${firstAppointmentFree ? " · First visit free" : ""}`;
   };
 
   return (
-    <details className="group bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-5 transition-all">
+    <details className="group bg-white rounded-2xl border border-slate-200/80 shadow-sm p-3.5 sm:p-5 transition-all overflow-hidden w-full min-w-0">
       <summary className="flex cursor-pointer list-none flex-col gap-2 sm:flex-row sm:items-center sm:justify-between [&::-webkit-details-marker]:hidden">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="p-1.5 bg-teal-50 text-teal-700 rounded-lg">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="p-1.5 bg-teal-50 text-teal-700 rounded-lg shrink-0">
               <DollarSign size={16} />
             </span>
-            <h3 className="text-sm font-bold text-slate-800">
+            <h3 className="text-sm font-bold text-slate-800 break-words">
               Appointment Payment Options & Consultation Fee
             </h3>
             {statusBadge()}
           </div>
-          <p className="text-xs text-slate-500 mt-1">{summaryText()}</p>
+          <p className="text-xs text-slate-500 mt-1 break-words">{summaryText()}</p>
         </div>
-        <span className="text-xs font-semibold text-teal-700 hover:text-teal-800 transition-colors">Edit options</span>
+        <span className="text-xs font-semibold text-teal-700 hover:text-teal-800 transition-colors shrink-0">Edit options</span>
       </summary>
 
       <div className="space-y-4 pt-4">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+        {(!isConfigured || fee == null) && (
+          <div className="rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-900 flex items-start gap-2.5" role="alert">
+            <AlertTriangle size={16} className="text-amber-600 shrink-0 mt-0.5" />
+            <div>
+              <strong className="font-bold">Clinic billing policy is unconfigured.</strong>
+              <p className="mt-0.5 text-amber-800 leading-relaxed">
+                Set the consultation fee and active payment options below, then click &quot;Save payment options&quot; to allow paid and pending appointment bookings.
+              </p>
+            </div>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
           {/* Toggle Card 1: Pay at Clinic */}
           <div className={`p-4 rounded-xl border transition-all ${
             payAtClinicEnabled
               ? "border-teal-200/90 bg-teal-50/20"
               : "border-slate-200/80 bg-slate-50/50"
-          } flex flex-col justify-between`}>
+          } flex flex-col justify-between min-w-0`}>
             <div>
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-1.5 font-bold text-xs text-slate-800">
                   <Building2 size={14} className="text-teal-600" />
                   <span>Pay at Clinic</span>
                 </div>
-                <label className="relative inline-flex items-center cursor-pointer">
+                <label className="relative inline-flex items-center cursor-pointer" htmlFor="billing-toggle-clinic">
+                  <span className="sr-only">Enable Pay at Clinic</span>
                   <input
+                    id="billing-toggle-clinic"
                     type="checkbox"
                     checked={payAtClinicEnabled}
+                    aria-label="Enable Pay at Clinic"
                     onChange={(e) => {
                       if (!e.target.checked && !onlinePayEnabled) {
                         onToast("At least one payment option must remain active.");
@@ -184,22 +241,25 @@ export function AppointmentBillingControl({
             </div>
           </div>
 
-          {/* Toggle Card 2: Online Pay via Razorpay */}
+          {/* Toggle Card 2: Online Pay via Cashfree */}
           <div className={`p-4 rounded-xl border transition-all ${
             onlinePayEnabled
               ? "border-blue-200/90 bg-blue-50/20"
               : "border-slate-200/80 bg-slate-50/50"
-          } flex flex-col justify-between`}>
+          } flex flex-col justify-between min-w-0`}>
             <div>
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-1.5 font-bold text-xs text-slate-800">
                   <CreditCard size={14} className="text-blue-600" />
-                  <span>Online Pay (Razorpay)</span>
+                  <span>Online Pay (Cashfree)</span>
                 </div>
-                <label className="relative inline-flex items-center cursor-pointer">
+                <label className="relative inline-flex items-center cursor-pointer" htmlFor="billing-toggle-online">
+                  <span className="sr-only">Enable Online Pay via Cashfree</span>
                   <input
+                    id="billing-toggle-online"
                     type="checkbox"
                     checked={onlinePayEnabled}
+                    aria-label="Enable Online Pay via Cashfree"
                     onChange={(e) => {
                       if (!e.target.checked && !payAtClinicEnabled) {
                         onToast("At least one payment option must remain active.");
@@ -219,7 +279,7 @@ export function AppointmentBillingControl({
               </div>
             </div>
             <div className="mt-2 text-[10px] font-semibold text-blue-700">
-              {onlinePayEnabled ? "Instant Verified Token with Razorpay" : "OFF"}
+              {onlinePayEnabled ? "Instant Verified Token with Cashfree" : "OFF"}
             </div>
           </div>
 
@@ -228,17 +288,20 @@ export function AppointmentBillingControl({
             firstAppointmentFree
               ? "border-emerald-200/90 bg-emerald-50/20"
               : "border-slate-200/80 bg-slate-50/50"
-          } flex flex-col justify-between`}>
+          } flex flex-col justify-between min-w-0`}>
             <div>
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-1.5 font-bold text-xs text-slate-800">
                   <Sparkles size={14} className="text-emerald-600" />
                   <span>First Visit Free</span>
                 </div>
-                <label className="relative inline-flex items-center cursor-pointer">
+                <label className="relative inline-flex items-center cursor-pointer" htmlFor="billing-toggle-first-free">
+                  <span className="sr-only">Enable First Visit Free</span>
                   <input
+                    id="billing-toggle-first-free"
                     type="checkbox"
                     checked={firstAppointmentFree}
+                    aria-label="Enable First Visit Free for new patients"
                     onChange={(e) => setFirstAppointmentFree(e.target.checked)}
                     className="sr-only peer"
                   />
@@ -257,43 +320,74 @@ export function AppointmentBillingControl({
           </div>
 
           {/* Consultation Fee Card */}
-          <div className="p-4 rounded-xl border border-slate-200/80 bg-slate-50/50 flex flex-col justify-between">
+          <div className="p-4 rounded-xl border border-slate-200/80 bg-slate-50/50 flex flex-col justify-between min-w-0">
             <div>
               <div className="flex items-center justify-between mb-2">
-                <span className="font-bold text-xs text-slate-800">Consultation Fee (₹)</span>
+                <label htmlFor="consultation-fee-input" className="font-bold text-xs text-slate-800">
+                  Consultation Fee (₹)
+                </label>
                 <div className="flex items-center gap-1">
                   <span className="text-xs font-bold text-teal-700">₹</span>
                   <input
+                    ref={feeInputRef}
+                    id="consultation-fee-input"
                     type="number"
                     min={0}
                     step={50}
                     value={fee ?? ""}
-                    onChange={(e) => setFee(e.target.value === "" ? null : Math.max(0, Number(e.target.value)))}
-                    className="w-20 px-2 py-1 text-xs font-bold border border-slate-300 rounded-lg text-right bg-white shadow-xs focus:outline-teal-600"
+                    aria-label="Consultation Fee in Rupees"
+                    aria-invalid={feeError ? "true" : "false"}
+                    aria-describedby={feeError ? "consultation-fee-error" : undefined}
+                    onChange={(e) => {
+                      setFeeError("");
+                      setFee(e.target.value === "" ? null : Math.max(0, Number(e.target.value)));
+                    }}
+                    className={`w-20 px-2 py-1 text-xs font-bold border rounded-lg text-right bg-white shadow-xs focus:outline-teal-600 ${
+                      feeError ? "border-rose-400 ring-1 ring-rose-400" : "border-slate-300"
+                    }`}
                     placeholder="500"
                   />
                 </div>
               </div>
               <div className="text-[11px] text-slate-500 leading-4">
-                Doctor consultation fee charged either online via Razorpay or collected at clinic reception.
+                Doctor consultation fee charged either online via Cashfree or collected at clinic reception.
               </div>
+              {fee === 0 && (
+                <div className="mt-2.5 p-2 bg-amber-50 border border-amber-200 rounded-lg text-[10px] text-amber-900">
+                  <label className="flex items-start gap-1.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={zeroFeeWaiverConfirmed}
+                      aria-label="Explicit waiver for ₹0 consultation fee"
+                      onChange={(e) => setZeroFeeWaiverConfirmed(e.target.checked)}
+                      className="mt-0.5 accent-amber-600 shrink-0"
+                    />
+                    <span>Explicit waiver: confirm ₹0 fee for all non-waived bookings.</span>
+                  </label>
+                </div>
+              )}
+              {feeError && (
+                <p id="consultation-fee-error" className="mt-1.5 text-[10px] text-rose-600 font-semibold" role="alert">
+                  {feeError}
+                </p>
+              )}
             </div>
             <div className="mt-2 text-[10px] font-semibold text-slate-600">
-              Standard fee: ₹{fee ?? 500}
+              Standard fee: {fee != null ? `₹${fee}` : "Unconfigured"}
             </div>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
           <span className="inline-flex items-center gap-2 text-[11px] text-slate-600">
-            <Info size={14} />
+            <Info size={14} className="shrink-0" />
             Both options can be active simultaneously so patients can choose to Pay at Clinic or Pay Online.
           </span>
           <button
             type="button"
             onClick={handleSave}
-            disabled={saving || loading || fee == null || (!payAtClinicEnabled && !onlinePayEnabled)}
-            className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-teal-700 disabled:opacity-50"
+            disabled={saving || loading || fee == null || (!payAtClinicEnabled && !onlinePayEnabled) || (fee === 0 && !zeroFeeWaiverConfirmed)}
+            className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-teal-700 disabled:opacity-50 w-full sm:w-auto justify-center"
           >
             {saving ? <RefreshCw size={13} className="animate-spin" /> : <Save size={13} />}
             <span>{saving ? "Saving…" : "Save payment options"}</span>
@@ -303,4 +397,5 @@ export function AppointmentBillingControl({
     </details>
   );
 }
+
 

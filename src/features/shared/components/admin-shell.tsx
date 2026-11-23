@@ -275,6 +275,18 @@ export function AdminShell({
       title: "Patient Accounts",
       subtitle: "Review login access and manage patient account status",
     },
+    accounts: {
+      title: "Patient Accounts",
+      subtitle: "Review login access and manage patient account status",
+    },
+    "patient-accounts": {
+      title: "Patient Accounts",
+      subtitle: "Review login access and manage patient account status",
+    },
+    payments: {
+      title: "Clinic Payments & Settlements",
+      subtitle: "Verified patient payment receipts and transaction records",
+    },
     notifications: {
       title: "Clinic Alerts & Notifications",
       subtitle:

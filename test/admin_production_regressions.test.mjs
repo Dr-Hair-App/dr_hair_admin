@@ -22,6 +22,80 @@ describe("Admin production regression guards", () => {
     assert.match(page, /Reports can stay private, but patient sharing is blocked until a clean scan is available/);
   });
 
+  it("keeps unavailable AI assessments out of the ready state and queue totals", async () => {
+    const page = await read("../src/features/operations/components/hair-tests-page.tsx");
+    const types = await read("../src/features/operations/types.ts");
+    const detail = await read("../src/features/operations/components/patient-assessment-detail-page.tsx");
+    const patientDetail = await read("../src/features/operations/components/patient-detail-page.tsx");
+    assert.match(page, /t\.ai_assessment\?\.ai_status === "unavailable"\s*\?\s*"unavailable"/);
+    assert.match(page, /unavailableAiCount/);
+    assert.match(page, /AI unavailable/);
+    assert.match(types, /"unavailable"/);
+    assert.match(detail, /if \(aiObj\?\.ai_status === "unavailable"\) return "unavailable"/);
+    assert.match(patientDetail, /unavailable: "AI unavailable"/);
+  });
+
+  it("labels a report visible only when shared, cleanly scanned, and not deleted", async () => {
+    const page = await read("../src/features/operations/components/patient-detail-page.tsx");
+    assert.match(page, /const patientCanView = isShared && report\.scanning_status === "clean" && !report\.deleted_at/);
+    assert.match(page, /Visible to patient/);
+    assert.match(page, /not visible \(/);
+    assert.match(page, /scanning_status\?: "not_scanned" \| "clean"/);
+  });
+
+  it("does not infer assessment review or AI readiness from an unrelated care plan", async () => {
+    const page = await read("../src/features/operations/components/patient-detail-page.tsx");
+    assert.match(page, /const status = String\(viewedAssessment\.status \|\| "submitted"\)/);
+    assert.match(page, /const isReviewed = status === "reviewed"/);
+    assert.doesNotMatch(page, /details\.treatments\.some\(\(t\) => t\.reference_no === viewedAssessment\.reference_no\)/);
+    assert.match(page, /nestedAiStatus === "unavailable"\s*\?\s*"unavailable"/);
+    assert.match(page, /clinician_review_required: "Clinical review required"/);
+    assert.match(page, /isReviewed \? "Reviewed"/);
+  });
+
+  it("shows accessible patient-name validation and uses one atomic diet-plan write", async () => {
+    const page = await read("../src/features/operations/components/patient-detail-page.tsx");
+    assert.match(page, /profileValidationAttempted/);
+    assert.match(page, /required=\{field\.key === "name"\}/);
+    assert.match(page, /aria-required=\{field\.key === "name" \? true : undefined\}/);
+    assert.match(page, /aria-invalid=\{showNameError \|\| undefined\}/);
+    assert.match(page, /id="patient-name-error"[\s\S]*?Enter the full name of the patient/);
+    assert.doesNotMatch(page, /fetch\(`\/api\/admin\/users\/\$\{patientId\}\/diet-plan`/);
+  });
+
+  it("exposes edit and reasoned withdrawal for saved routine and diet plans", async () => {
+    const page = await read("../src/features/operations/components/patient-detail-page.tsx");
+    assert.match(page, /aria-label=\{`Edit \$\{treatment\.treatment_name\}`\}[\s\S]*?openRoutineBuilder\(treatment\)/);
+    assert.match(page, /aria-label=\{`Edit \$\{treatment\.treatment_name\}`\}[\s\S]*?openDietBuilder\(treatment\)/);
+    assert.match(page, /method: editing \? "PATCH" : "POST"/);
+    assert.match(page, /\/withdraw`/);
+    assert.match(page, /withdrawalReason\.trim\(\)\.length < 5/);
+    assert.match(page, /Its history is retained/);
+  });
+
+  it("connects patient export to the permission-gated API and escapes spreadsheet formulas", async () => {
+    const page = await read("../src/features/operations/components/operations-page.tsx");
+    assert.match(page, /permissions\.includes\("patients\.export"\)/);
+    assert.match(page, /fetch\("\/api\/admin\/exports\/patients"/);
+    assert.match(page, /if \(\/\^\[=\+\\-@\\t\\r\]\/\.test\(text\)\) text = `'\$\{text\}`/);
+    assert.match(page, /text\/csv;charset=utf-8/);
+    assert.doesNotMatch(page, /Clinical export is a demo action/);
+  });
+
+  it("labels banner controls and keeps required-field errors visible and focused", async () => {
+    const content = await read("../src/features/content/components/content-management.tsx");
+    assert.match(content, /htmlFor="content-title"/);
+    assert.match(content, /id="content-category"/);
+    assert.match(content, /id="content-publishing-status"/);
+    assert.match(content, /htmlFor="banner-cta-text"/);
+    assert.match(content, /htmlFor="banner-target-route"/);
+    assert.match(content, /htmlFor="banner-starts-at"/);
+    assert.match(content, /htmlFor="banner-ends-at"/);
+    assert.match(content, /id="media-upload-trigger"[\s\S]*?tabIndex=\{0\}/);
+    assert.match(content, /role="alert"/);
+    assert.match(content, /requestAnimationFrame\(\(\) => document\.getElementById\(controlId\)\?\.focus\(\)\)/);
+  });
+
   it("derives report patient names without synchronously resetting records in an effect", async () => {
     const page = await read("../src/features/operations/components/hair-tests-page.tsx");
     assert.match(page, /const recordsWithPatientNames = useMemo/);

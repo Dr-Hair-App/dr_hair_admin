@@ -18,7 +18,7 @@ import {
   UsersRound,
   UserX,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   adminPermissionCategories,
   getEffectivePermissions,
@@ -73,6 +73,7 @@ export function AdminAccountManagement() {
   const [notice, setNotice] = useState("");
 
   // Create account form state
+  const nameInputRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [passwordMode, setPasswordMode] = useState<"custom" | "auto">("custom");
@@ -168,6 +169,21 @@ export function AdminAccountManagement() {
     setError("");
     setNotice("");
     setCredentials(null);
+
+    if (!name.trim()) {
+      setError("Please enter the staff member's full name.");
+      setBusy(false);
+      nameInputRef.current?.focus();
+      return;
+    }
+
+    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError("Please enter a valid staff email address.");
+      setBusy(false);
+      const emailEl = document.getElementById("new-admin-email") || document.getElementById("admin-account-email");
+      emailEl?.focus();
+      return;
+    }
 
     if (passwordMode === "custom" && password.trim().length < 8) {
       setError("Custom password must be at least 8 characters long.");
@@ -390,9 +406,10 @@ export function AdminAccountManagement() {
           <div className="grid min-w-0 gap-4 sm:grid-cols-2">
             {/* Full Name */}
             <div className="field min-w-0">
-              <label htmlFor="admin-account-name">Full name</label>
+              <label htmlFor="new-admin-name">Full name</label>
               <input
-                id="admin-account-name"
+                id="new-admin-name"
+                ref={nameInputRef}
                 autoComplete="name"
                 value={name}
                 onChange={(event) => setName(event.target.value)}
@@ -404,9 +421,9 @@ export function AdminAccountManagement() {
 
             {/* Work Email / Login ID */}
             <div className="field min-w-0">
-              <label htmlFor="admin-account-email">Work email / login ID</label>
+              <label htmlFor="new-admin-email">Work email / login ID</label>
               <input
-                id="admin-account-email"
+                id="new-admin-email"
                 type="email"
                 autoComplete="email"
                 value={email}

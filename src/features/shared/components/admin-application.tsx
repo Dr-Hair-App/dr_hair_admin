@@ -40,6 +40,7 @@ import { SignIn, type AdminIdentity } from "./sign-in";
 import { Toast } from "./ui";
 import { PatientDetailPage } from "../../operations/components/patient-detail-page";
 import { PatientAssessmentDetailPage } from "../../operations/components/patient-assessment-detail-page";
+import { ReceivedPaymentsPanel } from "../../operations/components/received-payments-panel";
 
 const initialAuditEvents = initialAudit.map((event) => ({
   ...event,
@@ -406,6 +407,10 @@ export function AdminApplication({
         return;
       }
       setPage(nextPage);
+      if (nextPage !== "patients") {
+        setSelectedPatientId(null);
+        setSelectedAssessmentRef(null);
+      }
       setGlobalSearch("");
       setDashboardAnchor("");
       const selectedDate =
@@ -547,6 +552,10 @@ export function AdminApplication({
         return permissions.includes("audit.view") || role === "super-admin" ? <ApiTrafficPage /> : <Denied />;
       case "team":
         return role === "super-admin" ? <AdminAccountManagement /> : <Denied />;
+      case "payments":
+        return <ReceivedPaymentsPanel onToast={showToast} />;
+      case "accounts":
+      case "patient-accounts":
       case "activity":
         return role === "super-admin" ? (
           <PatientAccountManagement
@@ -609,17 +618,17 @@ export function AdminApplication({
         dashboardSummary={dashboardSummary}
         showSearch={!initialPatientId}
         headerTitle={
-          initialAssessmentRef
+          page === "patients" && (selectedAssessmentRef || initialAssessmentRef)
             ? "Assessment detail"
-            : initialPatientId
+            : page === "patients" && (selectedPatientId || initialPatientId)
               ? "Patient record"
               : undefined
         }
         headerSubtitle={
-          initialAssessmentRef
-            ? `${initialAssessmentRef} · Patient ${initialPatientId}`
-            : initialPatientId
-              ? `Patient ID ${initialPatientId} · Clinical care`
+          page === "patients" && (selectedAssessmentRef || initialAssessmentRef)
+            ? `${selectedAssessmentRef || initialAssessmentRef} · Patient ${selectedPatientId || initialPatientId}`
+            : page === "patients" && (selectedPatientId || initialPatientId)
+              ? `Patient ID ${selectedPatientId || initialPatientId} · Clinical care`
               : undefined
         }
         globalSearch={globalSearch}

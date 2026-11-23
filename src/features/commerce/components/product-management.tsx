@@ -179,7 +179,7 @@ export function ProductManagement({ onToast, permissions, panelAccess, globalSea
     <PageHeader
       eyebrow={resolvedActiveTab === "orders" ? "Commerce · Fulfilment & Payments" : "Commerce"}
       title={resolvedActiveTab === "overview" ? "Commerce Overview" : resolvedActiveTab === "orders" ? "Orders & Payments" : resolvedActiveTab === "coupons" ? "Offers" : "Products"}
-      description={resolvedActiveTab === "overview" ? canManageProducts ? "Revenue, orders, inventory health, and store analytics." : "Revenue, payment trends, and order reporting for your clinic." : resolvedActiveTab === "orders" ? "Work through paid orders, shipping updates, customer refunds, and live Razorpay transactions." : resolvedActiveTab === "coupons" ? "Manage checkout promotions." : "Manage the product catalog."}
+      description={resolvedActiveTab === "overview" ? canManageProducts ? "Revenue, orders, inventory health, and store analytics." : "Revenue, payment trends, and order reporting for your clinic." : resolvedActiveTab === "orders" ? "Work through paid orders, shipping updates, customer refunds, and Cashfree transactions." : resolvedActiveTab === "coupons" ? "Manage checkout promotions." : "Manage the product catalog."}
       action={resolvedActiveTab === "products" && canManageProducts ? <button className="button button-primary" onClick={() => setCreateProductOpen(true)}><Package size={14} />Add product</button> : undefined}
     />
     <AdminTabBar activeKey={resolvedActiveTab} className="commerce-section-tabs admin-tab-bar--wide" label="Commerce sections">

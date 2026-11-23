@@ -91,11 +91,22 @@ export function PatientAccountManagement({
   const [deleteModalUser, setDeleteModalUser] = useState<LoginUserRecord | null>(null);
   const [isSubmittingDelete, setIsSubmittingDelete] = useState(false);
 
+  const switchSegment = useCallback((newSegment: PatientSegment) => {
+    userRequest.current?.abort();
+    setSelectedSegment(newSegment);
+    setUserPage(1);
+    setUsers([]);
+    setUsersTotal(0);
+    setLoadingUsers(true);
+    setUsersLoadError("");
+  }, []);
+
   // Load user login activity list
   const loadUsers = useCallback(async () => {
     userRequest.current?.abort();
     const controller = new AbortController();
     userRequest.current = controller;
+    const reqSegment = selectedSegment;
     setLoadingUsers(true);
     setUsersLoadError("");
     try {
@@ -107,6 +118,7 @@ export function PatientAccountManagement({
       if (!response.ok) {
         throw new Error(result?.message || result?.error?.message || "Failed to load patient accounts list.");
       }
+      if (controller.signal.aborted || reqSegment !== selectedSegment) return;
       const envelope = result?.data && typeof result.data === "object" && !Array.isArray(result.data)
         ? result.data as Record<string, unknown>
         : null;
@@ -144,13 +156,13 @@ export function PatientAccountManagement({
       const total = Number(envelope?.total ?? result?.meta?.total);
       setUsersTotal(Number.isFinite(total) && total >= 0 ? total : normalizedUsers.length);
     } catch (err) {
-      if (!controller.signal.aborted) {
+      if (!controller.signal.aborted && reqSegment === selectedSegment) {
         const message = err instanceof Error ? err.message : "Could not load user accounts list.";
         setUsersLoadError(message);
         onToast(message);
       }
     } finally {
-      if (!controller.signal.aborted) setLoadingUsers(false);
+      if (!controller.signal.aborted && reqSegment === selectedSegment) setLoadingUsers(false);
     }
   }, [debouncedUserSearch, globalSearch, onToast, selectedSegment, userPage, userPageSize]);
 
@@ -183,6 +195,18 @@ export function PatientAccountManagement({
       return haystack.includes(q);
     });
   }, [users, userSearch, globalSearch, userStatusFilter]);
+
+  const getEmptyMessage = () => {
+    if (loadingUsers) return "Loading patient accounts…";
+    if (usersLoadError) return "Patient accounts are unavailable. Retry to load them.";
+    const query = userSearch.trim();
+    if (query) return `No patient accounts matching "${query}" in this view.`;
+    if (userStatusFilter !== "All") return `No patient accounts found with status "${userStatusFilter}".`;
+    if (selectedSegment === "accounts_assessments") return "No patient accounts found in the accounts & assessments segment.";
+    if (selectedSegment === "product_customers") return "No patient accounts found in the product customers segment.";
+    if (selectedSegment === "appointment_treatment") return "No patient accounts found in the appointment/treatment segment.";
+    return "No patient accounts found in this segment.";
+  };
   const activeSegment = patientSegments.find((segment) => segment.id === selectedSegment);
   const activeSegmentSummary = segmentSummary?.[selectedSegment];
 
@@ -311,7 +335,7 @@ export function PatientAccountManagement({
                 id={`patient-segment-tab-${segment.id}`}
                 aria-controls="patient-segment-panel"
                 aria-selected={isSelected}
-                onClick={() => { setSelectedSegment(segment.id); setUserPage(1); }}
+                onClick={() => switchSegment(segment.id)}
                 className="admin-tab--grow patient-segment-tab"
                 badge={summary ? summary.total.toLocaleString("en-IN") : "—"}
               />;
@@ -471,13 +495,7 @@ export function PatientAccountManagement({
                   <tr>
                     <td colSpan={5}>
                       <div className="empty-state py-8 text-center text-slate-500">
-                        {loadingUsers
-                          ? "Loading patient accounts…"
-                          : usersLoadError
-                          ? "Patient accounts are unavailable. Retry to load them."
-                          : users.length === 0
-                          ? "No patient accounts are registered yet."
-                          : "No patient accounts match those filters."}
+                        {getEmptyMessage()}
                       </div>
                     </td>
                   </tr>
@@ -511,13 +529,7 @@ export function PatientAccountManagement({
             })}
             {filteredUsers.length === 0 && (
               <div className="empty-state">
-                {loadingUsers
-                  ? "Loading patient accounts…"
-                  : usersLoadError
-                  ? "Patient accounts are unavailable. Use Retry above to try again."
-                  : users.length === 0
-                  ? "No patient accounts are registered yet."
-                  : "No patient accounts match those filters."}
+                {getEmptyMessage()}
               </div>
             )}
           </div>

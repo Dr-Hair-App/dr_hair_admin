@@ -87,9 +87,11 @@ function mapBackendOrder(apiOrder: BackendOrder): OrderRecord {
     totalAmount: total,
     status: needsAttention ? "Needs attention" : (apiOrder.fulfillment?.status || apiOrder.status || "New") as OrderFulfillmentStatus,
     paymentStatus: (apiOrder.payment?.payment_status || apiOrder.payment_status || "Pending") as OrderPaymentStatus,
-    paymentMethod: apiOrder.payment?.gateway === "razorpay"
-      ? "Online Gateway"
-      : apiOrder.payment?.gateway === "cod"
+    paymentMethod: apiOrder.payment?.gateway === "cashfree"
+      ? "Cashfree"
+      : apiOrder.payment?.gateway === "razorpay"
+        ? "Online Gateway (legacy)"
+        : apiOrder.payment?.gateway === "cod"
         ? "Cash on Delivery"
         : "Offline payment",
     couponCode: apiOrder.pricing?.coupon_code,
@@ -202,7 +204,7 @@ function canCancel(order: OrderRecord) {
 
 function canRefund(order: OrderRecord) {
   return (order.paymentStatus === "Paid" || order.paymentStatus === "Partially refunded")
-    && order.paymentMethod === "Online Gateway"
+    && order.paymentMethod === "Cashfree"
     && order.refundStatus !== "pending"
     && (order.refundPendingAmount ?? 0) <= 0;
 }
@@ -530,13 +532,13 @@ export function OrdersPage({ globalSearch, onToast, onAudit = () => {}, canExpor
         body: JSON.stringify({ amount, reason: refundReason, restock_inventory: restockReturnedItems }),
       });
       const result = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(result.message || "Razorpay refund could not be requested.");
+      if (!res.ok) throw new Error(result.message || "Cashfree refund could not be requested.");
       await reloadOrders();
       const refundStatus = result.data?.payment?.refund_status;
-      onAudit(refundStatus === "processed" ? "processed Razorpay refund for" : "requested Razorpay refund for", `${refundOrder.id} · ${formatCurrency(amount)}`);
+      onAudit(refundStatus === "processed" ? "processed Cashfree refund for" : "requested Cashfree refund for", `${refundOrder.id} · ${formatCurrency(amount)}`);
       onToast(refundStatus === "processed"
-        ? `Razorpay confirmed the ${formatCurrency(amount)} refund${restockReturnedItems ? "; returned items restocked" : ""}.`
-        : `Razorpay accepted the ${formatCurrency(amount)} refund request. It is pending provider confirmation.`);
+        ? `Cashfree confirmed the ${formatCurrency(amount)} refund${restockReturnedItems ? "; returned items restocked" : ""}.`
+        : `Cashfree accepted the ${formatCurrency(amount)} refund request. It is pending provider confirmation.`);
       setRefundOrder(null);
       setSelectedOrderId(null);
     } catch (error) {
@@ -609,7 +611,7 @@ export function OrdersPage({ globalSearch, onToast, onAudit = () => {}, canExpor
         onClick={() => setTopTab("orders")}
       />
       <AdminTab
-        label="Received Payments (Razorpay)"
+        label="Received Payments (Cashfree)"
         icon={CreditCard}
         aria-selected={topTab === "payments"}
         aria-controls="orders-payments-panel"
@@ -662,7 +664,15 @@ export function OrdersPage({ globalSearch, onToast, onAudit = () => {}, canExpor
               <td><span className={`order-next-step ${order.status === "Needs attention" ? "attention" : ""}`}>{nextAction(order)}</span></td>
               <td><button className="row-action" aria-label={`Open order ${order.id}`} onClick={() => setSelectedOrderId(order.id)}><ArrowRight size={15} /></button></td>
             </tr>)}
-            {filteredOrders.length === 0 && <tr><td colSpan={9}><div className="empty-state">{ordersLoading ? "Loading orders…" : ordersError ? "Order data could not be loaded. Use Retry above." : "No orders match these filters. Try a different queue or reset the filters."}</div></td></tr>}
+            {filteredOrders.length === 0 && (
+              <tr>
+                <td colSpan={9} className="p-0">
+                  <div className="empty-state sticky left-0 w-[calc(100vw-2.5rem)] sm:w-full max-w-full mx-auto px-4 py-10 text-center box-border">
+                    {ordersLoading ? "Loading orders…" : ordersError ? "Order data could not be loaded. Use Retry above." : "No orders match these filters. Try a different queue or reset the filters."}
+                  </div>
+                </td>
+              </tr>
+            )}
           </tbody></table></div>
           <div className="table-footer"><span>{ordersLoading && !orders.length ? "Loading live order queue…" : `${filteredOrders.length} orders · live order queue`}</span><span>Page 1 of 1</span></div>
         </section>
@@ -681,7 +691,7 @@ export function OrdersPage({ globalSearch, onToast, onAudit = () => {}, canExpor
 
         {cancelOrder && <Modal title="Cancel order" description={`${cancelOrder.id} · ${cancelOrder.customer}`} submitLabel="Record cancellation" onClose={() => setCancelOrder(null)} onSubmit={confirmCancellation}><div className="field"><label htmlFor="cancel-reason">Cancellation reason</label><select id="cancel-reason" value={cancelReason} onChange={(event) => setCancelReason(event.target.value)}>{["Customer requested cancellation", "Payment issue", "Item unavailable", "Address issue", "Other"].map((reason) => <option key={reason}>{reason}</option>)}</select></div><div className="order-action-notice"><ShieldAlert size={14} /><span>Cancellation does not refund a captured payment automatically. Record the refund separately after confirming it with the payment provider.</span></div></Modal>}
         {returnOrder && <Modal title="Log a return request" description={`${returnOrder.id} · ${returnOrder.customer}`} submitLabel="Save return request" onClose={() => setReturnOrder(null)} onSubmit={confirmReturn}><div className="field"><label htmlFor="return-reason">Return reason</label><select id="return-reason" value={returnReason} onChange={(event) => setReturnReason(event.target.value)}>{["Changed my mind", "Damaged item", "Wrong item sent", "Product quality issue", "Other"].map((reason) => <option key={reason}>{reason}</option>)}</select></div><div className="order-action-notice"><Truck size={14} /><span>This creates a return review task for the operations team.</span></div></Modal>}
-        {refundOrder && <Modal title="Request Razorpay refund" description={`${refundOrder.id} · ${refundOrder.customer}`} submitLabel="Submit refund request" onClose={() => setRefundOrder(null)} onSubmit={confirmRefund}><div className="order-refund-context"><BadgeIndianRupee size={16} /><span>Remaining refundable amount<strong>{formatCurrency(Math.max(0, parseAmount(refundOrder) - (refundOrder.refundAmount ?? 0) - (refundOrder.refundPendingAmount ?? 0)))}</strong></span></div><div className="form-grid-two"><div className="field"><label htmlFor="refund-amount">Refund amount (₹)</label><input id="refund-amount" type="number" min="1" step="1" max={Math.max(0, parseAmount(refundOrder) - (refundOrder.refundAmount ?? 0) - (refundOrder.refundPendingAmount ?? 0))} value={refundAmount} onChange={(event) => setRefundAmount(event.target.value)} /></div><div className="field"><label htmlFor="refund-reason">Reason</label><select id="refund-reason" value={refundReason} onChange={(event) => setRefundReason(event.target.value)}>{["Customer return", "Damaged item", "Wrong item sent", "Partial order issue", "Customer goodwill", "Other"].map((reason) => <option key={reason}>{reason}</option>)}</select></div></div><label className="order-action-notice"><input type="checkbox" checked={restockReturnedItems} disabled={Number(refundAmount) + (refundOrder.refundAmount ?? 0) < parseAmount(refundOrder)} onChange={(event) => setRestockReturnedItems(event.target.checked)} /><span>Restock all returned items after Razorpay confirms a full refund. Partial refunds cannot restock the whole order.</span></label><div className="order-action-notice"><ShieldAlert size={14} /><span>The refund is sent to Razorpay. The order will show pending until Razorpay confirms processing.</span></div></Modal>}
+        {refundOrder && <Modal title="Request Cashfree refund" description={`${refundOrder.id} · ${refundOrder.customer}`} submitLabel="Submit refund request" onClose={() => setRefundOrder(null)} onSubmit={confirmRefund}><div className="order-refund-context"><BadgeIndianRupee size={16} /><span>Remaining refundable amount<strong>{formatCurrency(Math.max(0, parseAmount(refundOrder) - (refundOrder.refundAmount ?? 0) - (refundOrder.refundPendingAmount ?? 0)))}</strong></span></div><div className="form-grid-two"><div className="field"><label htmlFor="refund-amount">Refund amount (₹)</label><input id="refund-amount" type="number" min="1" step="1" max={Math.max(0, parseAmount(refundOrder) - (refundOrder.refundAmount ?? 0) - (refundOrder.refundPendingAmount ?? 0))} value={refundAmount} onChange={(event) => setRefundAmount(event.target.value)} /></div><div className="field"><label htmlFor="refund-reason">Reason</label><select id="refund-reason" value={refundReason} onChange={(event) => setRefundReason(event.target.value)}>{["Customer return", "Damaged item", "Wrong item sent", "Partial order issue", "Customer goodwill", "Other"].map((reason) => <option key={reason}>{reason}</option>)}</select></div></div><label className="order-action-notice"><input type="checkbox" checked={restockReturnedItems} disabled={Number(refundAmount) + (refundOrder.refundAmount ?? 0) < parseAmount(refundOrder)} onChange={(event) => setRestockReturnedItems(event.target.checked)} /><span>Restock all returned items after Cashfree confirms a full refund. Partial refunds cannot restock the whole order.</span></label><div className="order-action-notice"><ShieldAlert size={14} /><span>The refund is sent to Cashfree. The order will show pending until Cashfree confirms processing.</span></div></Modal>}
       </>
     )}
     </div>
@@ -694,7 +704,7 @@ function OrderDetails({ order, relatedOrders }: { order: OrderRecord; relatedOrd
     {relatedOrders.length > 0 && <div className="order-customer-history"><div className="field-heading"><UserRound size={14} />Recent customer orders</div>{relatedOrders.map((related) => <div key={related.id}><span><strong>{related.id}</strong><small>{related.date} · {related.item}</small></span><span><StatusPill status={related.status} /><strong>{formatCurrency(parseAmount(related))}</strong></span></div>)}</div>}
     <div className="order-detail-block"><div className="field-heading"><PackageCheck size={14} />Items ordered</div>{(order.items ?? [{ name: order.item, quantity: 1, unitPrice: 0 }]).map((item, index) => <div className="order-line-item" key={`${item.name}-${index}`}><div><strong>{item.name}</strong><span>Qty {item.quantity}</span></div><strong>{formatCurrency(item.unitPrice * item.quantity)}</strong></div>)}</div>
     <div className="order-total-card"><MoneyLine label="Subtotal" amount={order.subtotal ?? 0} /><MoneyLine label="Discount" amount={-(order.discount ?? 0)} />{order.couponCode && <MoneyLine label="Coupon code" text={order.couponCode} />}<MoneyLine label="Shipping" amount={order.shipping ?? 0} /><MoneyLine label="Tax" amount={order.tax ?? 0} /><MoneyLine label="Order total" amount={0} totalText={formatCurrency(parseAmount(order))} />{(order.refundAmount ?? 0) > 0 && <MoneyLine label="Refunded" amount={-(order.refundAmount ?? 0)} />}</div>
-    <div className="order-detail-grid"><div className="detail-item"><span>Payment method</span><strong>{order.paymentMethod ?? "Not recorded"}</strong></div><div className="detail-item"><span>Payment state</span><StatusPill status={order.paymentStatus ?? "Pending"} /></div>{order.paymentReference && <div className="detail-item"><span>Razorpay payment reference</span><strong>{order.paymentReference}</strong></div>}{order.gatewayAttemptStatus === "failed_attempt" && <div className="detail-item"><span>Latest payment attempt</span><strong>Failed{order.gatewayFailureCode ? ` · ${order.gatewayFailureCode}` : ""}{order.paymentStatus === "Pending" ? "; customer may retry payment" : "; saved order payment state is unchanged"}</strong></div>}{order.refundStatus && <div className="detail-item"><span>Razorpay refund</span><strong>{order.refundStatus === "pending" ? `Pending · ${formatCurrency(order.refundPendingAmount ?? 0)}` : order.refundStatus}</strong></div>}{order.refundReference && <div className="detail-item"><span>Latest refund reference</span><strong>{order.refundReference}</strong></div>}<div className="detail-item"><span>Fulfilment</span><StatusPill status={order.status} /></div><div className="detail-item"><span>Courier & tracking</span><strong>{order.courier ? `${order.courier} · ${order.trackingNumber ?? "No tracking number"}` : "Not dispatched"}</strong></div><div className="detail-item order-address"><span><MapPin size={12} /> Delivery address</span><strong>{order.shippingAddress ?? "Not recorded"}</strong></div>{order.refundReason && <div className="detail-item"><span>Last refund reason</span><strong>{order.refundReason}</strong></div>}{order.cancellationReason && <div className="detail-item"><span>Cancellation reason</span><strong>{order.cancellationReason}</strong></div>}{order.returnReason && <div className="detail-item"><span>Return reason</span><strong>{order.returnReason}</strong></div>}</div>
+    <div className="order-detail-grid"><div className="detail-item"><span>Payment method</span><strong>{order.paymentMethod ?? "Not recorded"}</strong></div><div className="detail-item"><span>Payment state</span><StatusPill status={order.paymentStatus ?? "Pending"} /></div>{order.paymentReference && <div className="detail-item"><span>Payment provider reference</span><strong>{order.paymentReference}</strong></div>}{order.gatewayAttemptStatus === "failed_attempt" && <div className="detail-item"><span>Latest payment attempt</span><strong>Failed{order.gatewayFailureCode ? ` · ${order.gatewayFailureCode}` : ""}{order.paymentStatus === "Pending" ? "; customer may retry payment" : "; saved order payment state is unchanged"}</strong></div>}{order.refundStatus && <div className="detail-item"><span>Cashfree refund</span><strong>{order.refundStatus === "pending" ? `Pending · ${formatCurrency(order.refundPendingAmount ?? 0)}` : order.refundStatus}</strong></div>}{order.refundReference && <div className="detail-item"><span>Latest refund reference</span><strong>{order.refundReference}</strong></div>}<div className="detail-item"><span>Fulfilment</span><StatusPill status={order.status} /></div><div className="detail-item"><span>Courier & tracking</span><strong>{order.courier ? `${order.courier} · ${order.trackingNumber ?? "No tracking number"}` : "Not dispatched"}</strong></div><div className="detail-item order-address"><span><MapPin size={12} /> Delivery address</span><strong>{order.shippingAddress ?? "Not recorded"}</strong></div>{order.refundReason && <div className="detail-item"><span>Last refund reason</span><strong>{order.refundReason}</strong></div>}{order.cancellationReason && <div className="detail-item"><span>Cancellation reason</span><strong>{order.cancellationReason}</strong></div>}{order.returnReason && <div className="detail-item"><span>Return reason</span><strong>{order.returnReason}</strong></div>}</div>
     {!!order.refundHistory?.length && <div className="order-detail-block"><div className="field-heading"><Undo2 size={14} />Refund history</div>{order.refundHistory.map((refund) => <div className="order-line-item" key={refund.id}><div><strong>{refund.id}</strong><span>{refund.status}{refund.updatedAt ? ` · ${new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(refund.updatedAt))}` : ""}</span></div><strong>{formatCurrency(refund.amount)}</strong></div>)}</div>}
     {!!order.paymentAttempts?.length && <div className="order-detail-block"><div className="field-heading"><CreditCard size={14} />Payment attempts</div>{order.paymentAttempts.map((attempt) => <div className="order-line-item" key={attempt.id}><div><strong>{attempt.id}</strong><span>{attempt.status}{attempt.method ? ` · ${attempt.method}` : ""}{attempt.failureCode ? ` · ${attempt.failureCode}` : ""}{attempt.attemptedAt ? ` · ${new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(attempt.attemptedAt))}` : ""}</span></div><strong>{formatCurrency(attempt.amount)}</strong></div>)}</div>}
     <div className="order-detail-block"><div className="field-heading"><Activity size={14} />Order history</div><div className="order-timeline">{(order.timeline ?? []).map((event, index) => <div className="order-timeline-item" key={`${event.label}-${index}`}><span className={event.done ? "done" : ""}>{event.done ? <Check size={11} /> : <span />}</span><div><strong>{event.label}</strong><small>{event.date}</small></div></div>)}</div></div>

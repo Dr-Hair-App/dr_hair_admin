@@ -373,6 +373,7 @@ export function ContentManagement({
 
   // Form State for Create / Edit
   const [formTitle, setFormTitle] = useState("");
+  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [formCategory, setFormCategory] = useState(categories[0] || "");
   const [formMediaUrl, setFormMediaUrl] = useState("");
   const [formMediaAssets, setFormMediaAssets] = useState<{
@@ -396,6 +397,20 @@ export function ContentManagement({
   const [formEndsAt, setFormEndsAt] = useState("");
   const [formPlacement, setFormPlacement] = useState<"Home hero" | "Home card">("Home hero");
   const [reviewConsentConfirmed, setReviewConsentConfirmed] = useState(false);
+
+  const showFormError = (field: string, controlId: string, message: string) => {
+    setFormErrors((current) => ({ ...current, [field]: message }));
+    requestAnimationFrame(() => document.getElementById(controlId)?.focus());
+  };
+
+  const clearFormError = (field: string) => {
+    setFormErrors((current) => {
+      if (!current[field]) return current;
+      const next = { ...current };
+      delete next[field];
+      return next;
+    });
+  };
 
   const clearPendingImageUpload = () => {
     if (formPreviewUrlRef.current) URL.revokeObjectURL(formPreviewUrlRef.current);
@@ -492,6 +507,7 @@ export function ContentManagement({
           processingStatus: prepared.processingStatus,
         });
         setFormMediaUrl(previewUrl);
+        clearFormError("media");
         onToast(prepared.variants.length ? "Optimized image is ready and will upload when you save." : "Image is ready and will upload when you save.");
       } catch (error) {
         onToast(error instanceof Error ? error.message : "Image preparation failed.");
@@ -541,6 +557,7 @@ export function ContentManagement({
     setEditingItemId(null);
     setOriginalItemStatus(null);
     setFormTitle("");
+    setFormErrors({});
     setFormCategory(categories[0] || "");
     setFormMediaUrl("");
     setFormMediaAssets(undefined);
@@ -566,6 +583,7 @@ export function ContentManagement({
       return;
     }
     clearPendingImageUpload();
+    setFormErrors({});
     setEditingItemId(item.id);
     setOriginalItemStatus(item.status);
     setFormCategory(item.category);
@@ -607,6 +625,7 @@ export function ContentManagement({
 
   // Save (Create or Update)
   const handleSaveContent = async () => {
+    setFormErrors({});
     if (isUploadingFormMedia) {
       onToast("Wait for the image upload to finish before saving.");
       return;
@@ -620,7 +639,7 @@ export function ContentManagement({
       return;
     }
     if (!formTitle.trim()) {
-      onToast("Please enter a title / name.");
+      showFormError("title", "content-title", "Enter a title before saving.");
       return;
     }
     if (activeTab === "videos" && !editingItemId) {
@@ -635,19 +654,19 @@ export function ContentManagement({
     }
     if (activeTab === "banners") {
       if (!formMediaUrl.trim()) {
-        onToast("Add a banner image before saving this home placement.");
+        showFormError("media", "media-upload-trigger", "Add a banner image before saving this home placement.");
         return;
       }
       if (!formDetailTag.trim()) {
-        onToast("Add a button label for the banner.");
+        showFormError("cta", "banner-cta-text", "Add a button label for the banner.");
         return;
       }
       if (!bannerRoutes.some((route) => route.path === formTargetRoute) || !destinationFromRoute(formTargetRoute)) {
-        onToast("Choose a destination that exists in the Dr. Hair app.");
+        showFormError("route", "banner-target-route", "Choose a destination that exists in the Dr. Hair app.");
         return;
       }
       if (formStartsAt && formEndsAt && formEndsAt < formStartsAt) {
-        onToast("The banner end date must be after its start date.");
+        showFormError("date", "banner-ends-at", "The banner end date must be after its start date.");
         return;
       }
       if (formOfferCode && !availableOffers.some((offer) => offer.code === formOfferCode && offer.status === "Active")) {
@@ -1673,11 +1692,14 @@ export function ContentManagement({
           <div className="space-y-3.5 text-xs">
             {/* Title / Name */}
             <div>
-              <label className="block text-slate-600 font-medium mb-1">
+              <label htmlFor="content-title" className="block text-slate-600 font-medium mb-1">
                 {activeTab === "videos" ? "Video Title" : activeTab === "reviews" ? "Patient Full Name" : "Banner Heading"}
               </label>
               <input
+                id="content-title"
                 type="text"
+                aria-invalid={Boolean(formErrors.title)}
+                aria-describedby={formErrors.title ? "content-title-error" : undefined}
                 className="w-full border border-slate-300 rounded-lg p-2 text-xs"
                 placeholder={
                   activeTab === "videos"
@@ -1687,15 +1709,16 @@ export function ContentManagement({
                       : "e.g. Personalized Doctor-Led Regrowth"
                 }
                 value={formTitle}
-                onChange={(e) => setFormTitle(e.target.value)}
+                onChange={(e) => { setFormTitle(e.target.value); clearFormError("title"); }}
               />
+              {formErrors.title && <p id="content-title-error" className="mt-1 text-[11px] text-rose-700" role="alert">{formErrors.title}</p>}
             </div>
 
             {/* Category and Status */}
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-slate-600 font-medium mb-1 flex items-center justify-between">
-                  <span>Category</span>
+                <div className="mb-1 flex items-center justify-between">
+                  <label htmlFor="content-category" className="block text-slate-600 font-medium">Category</label>
                   <button
                     type="button"
                     onClick={() => setIsCategoryModalOpen(true)}
@@ -1703,8 +1726,9 @@ export function ContentManagement({
                   >
                     + New
                   </button>
-                </label>
+                </div>
                 <select
+                  id="content-category"
                   className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white"
                   value={formCategory}
                   onChange={(e) => setFormCategory(e.target.value)}
@@ -1719,8 +1743,9 @@ export function ContentManagement({
               </div>
 
               <div>
-                <label className="block text-slate-600 font-medium mb-1">Publishing Status</label>
+                <label htmlFor="content-publishing-status" className="block text-slate-600 font-medium mb-1">Publishing Status</label>
                 <select
+                  id="content-publishing-status"
                   className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white"
                   value={formStatus}
                   onChange={(e) => setFormStatus(e.target.value as Status)}
@@ -1816,9 +1841,11 @@ export function ContentManagement({
 
             {/* Media Upload & URL with Live Preview */}
             {activeTab !== "videos" && <div className="space-y-2">
-              <label className="block text-slate-600 font-medium">
+              <div className="block text-slate-600 font-medium">
+                <span id="media-section-label">
                 {activeTab === "reviews" ? "Patient Avatar / Result Photo" : "Banner Visual Media"}
-              </label>
+                </span>
+              </div>
 
               {/* Upload Dropzone */}
               <div className="border-2 border-dashed border-slate-300 hover:border-teal-500 rounded-xl p-3 bg-slate-50 text-center transition-colors">
@@ -1827,25 +1854,43 @@ export function ContentManagement({
                   id="media-upload-input"
                   accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif,image/gif"
                   onChange={handleFileUpload}
-                  className="hidden"
+                  className="sr-only"
                   disabled={!canUploadMedia || isUploadingFormMedia}
+                  aria-invalid={Boolean(formErrors.media)}
+                  aria-describedby={formErrors.media ? "content-media-error" : undefined}
+                  aria-labelledby="media-section-label"
                 />
-                <label htmlFor="media-upload-input" className="cursor-pointer flex flex-col items-center gap-1.5">
+                <label
+                  htmlFor="media-upload-input"
+                  id="media-upload-trigger"
+                  tabIndex={0}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      document.getElementById("media-upload-input")?.click();
+                    }
+                  }}
+                  aria-invalid={Boolean(formErrors.media)}
+                  aria-describedby={formErrors.media ? "content-media-error" : undefined}
+                  className="cursor-pointer flex flex-col items-center gap-1.5 rounded-md focus-visible:outline-2 focus-visible:outline-teal-700"
+                >
                   <UploadCloud size={20} className="text-teal-600" />
                   <span className="text-xs font-semibold text-slate-700">{isUploadingFormMedia ? "Preparing image…" : canUploadMedia ? "Select image to save with content" : "App media upload permission required"}</span>
                   <span className="text-[10px] text-slate-400">JPG, PNG, WebP, AVIF, HEIC, HEIF or GIF · 25 MiB max</span>
                 </label>
               </div>
+              {formErrors.media && <p id="content-media-error" className="text-[11px] text-rose-700" role="alert">{formErrors.media}</p>}
 
               {/* Or paste URL */}
               <div>
-                <span className="text-[10px] text-slate-400 block mb-1">Or paste image / media URL:</span>
+                <label htmlFor="content-media-url" className="text-[10px] text-slate-500 block mb-1">Or paste image / media URL:</label>
                 <input
+                  id="content-media-url"
                   type="url"
                   className="w-full border border-slate-300 rounded-lg p-1.5 text-xs"
                   placeholder="https://images.unsplash.com/photo-..."
                   value={formMediaUrl}
-                  onChange={(e) => { setFormMediaUrl(e.target.value); setFormMediaAssets(undefined); }}
+                  onChange={(e) => { setFormMediaUrl(e.target.value); setFormMediaAssets(undefined); clearFormError("media"); }}
                 />
               </div>
 
@@ -1862,7 +1907,7 @@ export function ContentManagement({
                   </div>
                   <button
                     type="button"
-                    onClick={() => setFormMediaUrl("")}
+                    onClick={() => { setFormMediaUrl(""); clearFormError("media"); }}
                     className="text-slate-400 hover:text-rose-600 p-1"
                     title="Remove image"
                   >
@@ -1892,11 +1937,14 @@ export function ContentManagement({
                     <label className="block text-slate-600 font-medium mb-1">Treatment Diagnosed</label>
                     <input
                       type="text"
+                      aria-invalid={Boolean(formErrors.cta)}
+                      aria-describedby={formErrors.cta ? "banner-cta-error" : undefined}
                       className="w-full border border-slate-300 rounded-lg p-2 text-xs"
                       placeholder="e.g. Stage 2 Receding Hairline"
                       value={formDetailTag}
-                      onChange={(e) => setFormDetailTag(e.target.value)}
+                      onChange={(e) => { setFormDetailTag(e.target.value); clearFormError("cta"); }}
                     />
+                    {formErrors.cta && <p id="banner-cta-error" className="mt-1 text-[11px] text-rose-700" role="alert">{formErrors.cta}</p>}
                   </div>
                 </div>
 
@@ -1917,8 +1965,9 @@ export function ContentManagement({
             {activeTab === "banners" && (
               <div className="space-y-2">
                 <div>
-                  <label className="block text-slate-600 font-medium mb-1">Subtitle / Supporting Copy</label>
+                  <label htmlFor="banner-subtitle" className="block text-slate-600 font-medium mb-1">Subtitle / Supporting Copy</label>
                   <input
+                    id="banner-subtitle"
                     type="text"
                     className="w-full border border-slate-300 rounded-lg p-2 text-xs"
                     placeholder="e.g. Complete your free 3-minute hair test with scalp analysis"
@@ -1928,8 +1977,9 @@ export function ContentManagement({
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-slate-600 font-medium mb-1">CTA Button Text</label>
+                    <label htmlFor="banner-cta-text" className="block text-slate-600 font-medium mb-1">CTA Button Text</label>
                     <input
+                      id="banner-cta-text"
                       type="text"
                       className="w-full border border-slate-300 rounded-lg p-2 text-xs"
                       placeholder="e.g. Start Hair Test"
@@ -1938,21 +1988,36 @@ export function ContentManagement({
                     />
                   </div>
                   <div>
-                    <label className="block text-slate-600 font-medium mb-1">Target App Route</label>
-                    <select className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white" value={formTargetRoute} onChange={(e) => setFormTargetRoute(e.target.value)}>
+                    <label htmlFor="banner-target-route" className="block text-slate-600 font-medium mb-1">Target App Route</label>
+                    <select id="banner-target-route" aria-invalid={Boolean(formErrors.route)} aria-describedby={formErrors.route ? "banner-route-error" : undefined} className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white" value={formTargetRoute} onChange={(e) => { setFormTargetRoute(e.target.value); clearFormError("route"); }}>
                       {formTargetRoute === "/shop" && <option value="/shop">Old destination /shop · choose a new route</option>}
                       {bannerRoutes.map((route) => <option key={route.path} value={route.path}>{route.label} · {route.path}</option>)}
                     </select>
+                    {formErrors.route && <p id="banner-route-error" className="mt-1 text-[11px] text-rose-700" role="alert">{formErrors.route}</p>}
                   </div>
                 </div>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  <label className="block text-slate-600 font-medium">Placement<select className="mt-1 w-full border border-slate-300 rounded-lg p-2 text-xs bg-white" value={formPlacement} onChange={(e) => setFormPlacement(e.target.value as "Home hero" | "Home card")}><option>Home hero</option><option>Home card</option></select></label>
-                  <label className="block text-slate-600 font-medium">Show from<input type="date" className="mt-1 w-full border border-slate-300 rounded-lg p-2 text-xs" value={formStartsAt} onChange={(e) => setFormStartsAt(e.target.value)} /></label>
-                  <label className="block text-slate-600 font-medium">Hide after<input type="date" className="mt-1 w-full border border-slate-300 rounded-lg p-2 text-xs" value={formEndsAt} onChange={(e) => setFormEndsAt(e.target.value)} /></label>
+                  <div>
+                    <label htmlFor="banner-placement" className="block text-slate-600 font-medium mb-1">Placement</label>
+                    <select id="banner-placement" className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white" value={formPlacement} onChange={(e) => setFormPlacement(e.target.value as "Home hero" | "Home card")}><option>Home hero</option><option>Home card</option></select>
+                  </div>
+                  <div>
+                    <label htmlFor="banner-starts-at" className="block text-slate-600 font-medium mb-1">Show from</label>
+                    <input id="banner-starts-at" type="date" className="w-full border border-slate-300 rounded-lg p-2 text-xs" value={formStartsAt} onChange={(e) => setFormStartsAt(e.target.value)} />
+                  </div>
+                  <div>
+                    <label htmlFor="banner-ends-at" className="block text-slate-600 font-medium mb-1">Hide after</label>
+                    <input id="banner-ends-at" type="date" aria-invalid={Boolean(formErrors.date)} aria-describedby={formErrors.date ? "banner-date-error" : undefined} className="w-full border border-slate-300 rounded-lg p-2 text-xs" value={formEndsAt} onChange={(e) => { setFormEndsAt(e.target.value); clearFormError("date"); }} />
+                    {formErrors.date && <p id="banner-date-error" className="mt-1 text-[11px] text-rose-700" role="alert">{formErrors.date}</p>}
+                  </div>
                 </div>
-                <label className="block text-slate-600 font-medium">Feature an existing coupon <span className="font-normal text-slate-400">(create and edit coupons in Commerce)</span>
-                  <select className="mt-1 w-full border border-slate-300 rounded-lg p-2 text-xs bg-white" value={formOfferCode} onChange={(e) => setFormOfferCode(e.target.value)}><option value="">No offer attached</option>{availableOffers.filter((offer) => offer.status === "Active").map((offer) => <option key={offer.id} value={offer.code}>{offer.code} · {offer.discountType === "percent" ? `${offer.discountValue}% off` : `₹${offer.discountValue} off`}</option>)}</select>
-                </label>
+                <div>
+                  <label htmlFor="banner-coupon-code" className="block text-slate-600 font-medium mb-1">Feature an existing coupon <span className="font-normal text-slate-400">(create and edit coupons in Commerce)</span></label>
+                  <select id="banner-coupon-code" className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white" value={formOfferCode} onChange={(e) => setFormOfferCode(e.target.value)}>
+                    <option value="">No offer attached</option>
+                    {availableOffers.filter((offer) => offer.status === "Active").map((offer) => <option key={offer.id} value={offer.code}>{offer.code} · {offer.discountType === "percent" ? `${offer.discountValue}% off` : `₹${offer.discountValue} off`}</option>)}
+                  </select>
+                </div>
               </div>
             )}
           </div>

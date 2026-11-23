@@ -79,10 +79,10 @@ export function HairTestsPage({
   const [patientConsentConfirmed, setPatientConsentConfirmed] = useState(false);
   const [updatingReportVisibility, setUpdatingReportVisibility] = useState(false);
 
-  const canUpload = permissions.includes("hair-tests.upload");
-  const canSubmit = permissions.includes("hair-tests.submit");
-  const canApprove = permissions.includes("reports.approve");
-  const canShare = permissions.includes("reports.share") || permissions.includes("documents.share");
+  const canUpload = permissions.includes("hair-tests.upload") || role === "super-admin";
+  const canSubmit = permissions.includes("hair-tests.submit") || role === "super-admin";
+  const canApprove = permissions.includes("reports.approve") || permissions.includes("assessments.review") || role === "super-admin";
+  const canShare = permissions.includes("reports.share") || permissions.includes("documents.share") || role === "super-admin";
   const canViewAllReports = permissions.includes("documents.view") || canApprove || canShare;
   const reportListEndpoint = canViewAllReports ? "/api/admin/reports" : "/api/admin/reports/mine";
   const canView = permissions.includes("hair-tests.view") || canUpload || canApprove || canShare;
@@ -120,6 +120,8 @@ export function HairTestsPage({
             return mimeType || (format ? `image/${format.toLowerCase()}` : "");
           }).filter(Boolean))];
           const status = String(t.status || "submitted").toLowerCase();
+          const isApproved = Boolean(t.reviewed) || status === "reviewed";
+          const isInReview = !isApproved && (status === "under_review" || status === "submitted" || status === "review" || status === "pending");
           combined.push({
             id: String(t.reference_no || t.id),
             patientId: String(t.userId),
@@ -129,8 +131,12 @@ export function HairTestsPage({
             fileName: photoCount > 0 ? `${photoCount} scalp photos attached` : "Clinical questionnaire",
             fileType: photoCount > 0 ? (photoTypes.length === 1 ? photoTypes[0] : photoTypes.length > 1 ? "Multiple image formats" : "") : "",
             fileSize: photoBytes || undefined,
-            status: status === "reviewed" ? "Approved" : status === "under_review" || status === "submitted" ? "In review" : "Draft",
-            aiAssessmentStatus: String(t.ai_assessment_status || (t.ai_assessment ? "ready" : "not_available")) as NonNullable<HairTestRecord["aiAssessmentStatus"]>,
+            status: isApproved ? "Approved" : isInReview ? "In review" : "Draft",
+            aiAssessmentStatus: String(
+              t.ai_assessment?.ai_status === "unavailable"
+                ? "unavailable"
+                : t.ai_assessment_status || (t.ai_assessment ? "ready" : "not_available")
+            ) as NonNullable<HairTestRecord["aiAssessmentStatus"]>,
             createdAt: t.created_at ? new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(String(t.created_at))) : "Recently",
             uploadedBy: "Patient via app",
             recordKind: "assessment",
@@ -188,6 +194,7 @@ export function HairTestsPage({
   ), [recordsWithPatientNames, query]);
   const pendingAiCount = recordsWithPatientNames.filter((record) => record.recordKind === "assessment" && ["queued", "processing"].includes(record.aiAssessmentStatus || "")).length;
   const failedAiCount = recordsWithPatientNames.filter((record) => record.recordKind === "assessment" && record.aiAssessmentStatus === "failed").length;
+  const unavailableAiCount = recordsWithPatientNames.filter((record) => record.recordKind === "assessment" && record.aiAssessmentStatus === "unavailable").length;
 
   const addFile = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -404,7 +411,7 @@ export function HairTestsPage({
           <div>
             <h2 className="card-title">Test review queue</h2>
             <p className="card-note">
-              {recordsWithPatientNames.filter((item) => item.status === "In review").length} waiting for doctor review · {recordsWithPatientNames.filter((item) => item.status === "Approved").length} approved to share · {recordsWithPatientNames.filter((item) => item.status === "Shared").length} shared with patients · {pendingAiCount} AI pending · {failedAiCount} AI failed
+              {recordsWithPatientNames.filter((item) => item.recordKind === "assessment" && item.status === "In review").length} waiting for doctor review · {recordsWithPatientNames.filter((item) => item.status === "Approved").length} approved to share · {recordsWithPatientNames.filter((item) => item.status === "Shared").length} shared with patients · {pendingAiCount} AI pending · {failedAiCount} AI failed · {unavailableAiCount} AI unavailable
             </p>
           </div>
           <div className="flex items-center gap-2">

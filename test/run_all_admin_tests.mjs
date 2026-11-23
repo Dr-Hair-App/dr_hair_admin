@@ -14,6 +14,7 @@ const testFiles = [
   'test/patient_accounts_ui.test.mjs',
   'test/appointment_bookings_workflow.test.mjs',
   'test/order_fulfillment_workflow.test.mjs',
+  'test/order_queue_mobile_tabs.test.mjs',
   'test/product_catalog_workflow.test.mjs',
   'test/product_editor_publish.test.mjs',
   'test/content_updates_workflow.test.mjs',
@@ -24,6 +25,8 @@ const testFiles = [
   'test/admin_product_multipart_proxy.test.mjs',
   'test/admin_clinical_report_upload_proxy.test.mjs',
   'test/admin_my_reports_proxy.test.mjs',
+  'test/audit_p0_p1_p2_admin_verification.test.mjs',
+  'test/post_audit_improvements.test.mjs',
   'test/e2e_browser_audit.test.mjs',
 ];
 

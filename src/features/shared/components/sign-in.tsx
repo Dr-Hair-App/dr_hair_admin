@@ -118,13 +118,13 @@ export function SignIn({ onAuthenticated, notice }: { onAuthenticated: (admin: A
           <p className="signin-subtitle">Sign in with the admin credentials provided by your Super Admin.</p>
 
           <form onSubmit={signIn} className="signin-form">
-            <label className="signin-field">
+            <label className="signin-field" htmlFor="signin-login-id">
               <span>Email or admin ID</span>
-              <div><KeyRound size={15} /><input className="border-0 outline-none shadow-none focus:border-0 focus:outline-none focus:ring-0" autoCapitalize="none" autoCorrect="off" autoComplete="username" value={loginId} onChange={(event) => setLoginId(event.target.value)} type="text" placeholder="name@clinic.com" required /></div>
+              <div><KeyRound size={15} /><input id="signin-login-id" name="username" className="border-0 outline-none shadow-none focus:border-0 focus:outline-none focus:ring-0" autoCapitalize="none" autoCorrect="off" autoComplete="username" value={loginId} onChange={(event) => setLoginId(event.target.value)} type="text" placeholder="name@clinic.com" required /></div>
             </label>
-            <label className="signin-field">
+            <label className="signin-field" htmlFor="signin-password">
               <span>Password</span>
-              <div><ShieldCheck size={15} /><input className="border-0 outline-none shadow-none focus:border-0 focus:outline-none focus:ring-0" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} type={showPassword ? "text" : "password"} placeholder="Enter your password" required /><button className="signin-password-toggle outline-none focus:outline-none focus:ring-0" type="button" onClick={() => setShowPassword((current) => !current)} aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></div>
+              <div><ShieldCheck size={15} /><input id="signin-password" name="password" className="border-0 outline-none shadow-none focus:border-0 focus:outline-none focus:ring-0" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} type={showPassword ? "text" : "password"} placeholder="Enter your password" required /><button className="signin-password-toggle outline-none focus:outline-none focus:ring-0" type="button" onClick={() => setShowPassword((current) => !current)} aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></div>
             </label>
 
             {error && <p className="signin-error" role="alert">{error}</p>}

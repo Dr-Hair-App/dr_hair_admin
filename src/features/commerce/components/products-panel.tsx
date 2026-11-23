@@ -168,7 +168,7 @@ function formFor(product: ProductRecord | null): ProductFormState {
       name: "",
       category: "",
       description: "",
-      status: "Active",
+      status: "Draft",
       price: 0,
       mrp: 0,
       unitCost: 0,
@@ -208,7 +208,7 @@ function formFor(product: ProductRecord | null): ProductFormState {
     name: product.name,
     category: product.category,
     description: product.description,
-    status: product.status,
+    status: product.status || "Active",
     price: primary.price || product.price || 0,
     mrp: primary.mrp || product.compareAtPrice || primary.price || product.price || 0,
     unitCost: primary.unitCost || product.unitCost || 0,
@@ -1046,14 +1046,20 @@ function ProductEditor({
   const setField = <K extends keyof ProductFormState>(key: K, value: ProductFormState[K]) =>
     setForm((current) => ({ ...current, [key]: value }));
 
-  const reportSubmitError = (message: string, tab: EditorTab) => {
+  const reportSubmitError = (message: string, tab: EditorTab, focusFieldId?: string) => {
     setActiveTab(tab);
     setErrorTab(tab);
     setFormError(message);
     requestAnimationFrame(() => {
-      const modalBody = formErrorRef.current?.closest<HTMLElement>(".modal-body");
-      modalBody?.scrollTo({ top: 0, behavior: "smooth" });
-      formErrorRef.current?.focus({ preventScroll: true });
+      const targetEl = focusFieldId ? document.getElementById(focusFieldId) : null;
+      if (targetEl) {
+        targetEl.focus();
+        targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
+      } else {
+        const modalBody = formErrorRef.current?.closest<HTMLElement>(".modal-body");
+        modalBody?.scrollTo({ top: 0, behavior: "smooth" });
+        formErrorRef.current?.focus({ preventScroll: true });
+      }
     });
   };
 
@@ -1494,7 +1500,7 @@ function ProductEditor({
     else if (activeTab === "media") setActiveTab("clinical");
   };
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (targetStatus?: ProductStatus) => {
     if (isSaving) return;
     setHasAttemptedSubmit(true);
     setFormError("");
@@ -1502,12 +1508,12 @@ function ProductEditor({
 
     if (!form.name.trim()) {
       markTouched("name");
-      reportSubmitError("Product / medicine name is required before publishing.", "general");
+      reportSubmitError("Product / medicine name is required before publishing.", "general", "product-name");
       return;
     }
     if (!form.category.trim()) {
       markTouched("category");
-      reportSubmitError("Product category is required before publishing.", "general");
+      reportSubmitError("Product category is required before publishing.", "general", "product-category");
       return;
     }
     if (form.rootCauses.length === 0) {
@@ -1516,7 +1522,7 @@ function ProductEditor({
     }
     if (!form.price || Number(form.price) <= 0) {
       markTouched("price");
-      reportSubmitError("Selling price must be greater than ₹0.", "pricing");
+      reportSubmitError("Selling price must be greater than ₹0.", "pricing", "product-price");
       return;
     }
 
@@ -1548,7 +1554,13 @@ function ProductEditor({
         reportSubmitError("A selected image is no longer available. Remove it and choose it again before publishing.", "media");
         return;
       }
-      const success = await onSave(form, product, orderedStagedImages);
+      const finalStatus: ProductStatus = targetStatus
+        ? targetStatus
+        : !product && form.status === "Draft"
+        ? "Active"
+        : form.status;
+      const formToSubmit = { ...form, status: finalStatus };
+      const success = await onSave(formToSubmit, product, orderedStagedImages);
       if (success) {
         onClose();
       }
@@ -3143,10 +3155,20 @@ function ProductEditor({
                   Preparing images before upload…
                 </span>
               )}
+              {!product && (
+                <button
+                  type="button"
+                  className="button button-secondary button-small inline-flex items-center justify-center gap-1.5 w-full sm:w-auto"
+                  onClick={() => void handleSubmit("Draft")}
+                  disabled={isUploading || isSaving}
+                >
+                  Save as Draft
+                </button>
+              )}
               <button
                 type="button"
                 className="button button-primary button-small inline-flex items-center justify-center gap-1.5 w-full sm:w-auto"
-                onClick={() => void handleSubmit()}
+                onClick={() => void handleSubmit(!product ? "Active" : form.status)}
                 disabled={isUploading || isSaving}
                 aria-busy={isSaving}
                 title={isUploading ? "Wait for image preparation to finish before publishing." : undefined}
@@ -3374,6 +3396,20 @@ function ProductDetails({
   );
 }
 
+const RECEIVE_REASONS = [
+  "Stock received",
+  "Return restocked",
+  "Manual count correction",
+  "Other",
+];
+
+const REMOVE_REASONS = [
+  "Damaged or expired",
+  "Manual count correction",
+  "Internal clinic use",
+  "Other",
+];
+
 function StockAdjustmentDialog({
   product,
   onClose,
@@ -3390,6 +3426,17 @@ function StockAdjustmentDialog({
   const [submissionError, setSubmissionError] = useState("");
   const idempotencyKeyRef = useRef<string | null>(null);
   const delta = (direction === "add" ? 1 : -1) * Math.abs(Math.floor(Number(quantity)) || 0);
+
+  const availableReasons = direction === "add" ? RECEIVE_REASONS : REMOVE_REASONS;
+
+  const handleDirectionChange = (nextDirection: "add" | "remove") => {
+    idempotencyKeyRef.current = null;
+    setDirection(nextDirection);
+    const nextReasons = nextDirection === "add" ? RECEIVE_REASONS : REMOVE_REASONS;
+    if (!nextReasons.includes(reason)) {
+      setReason(nextReasons[0]);
+    }
+  };
 
   return (
     <Modal
@@ -3417,10 +3464,7 @@ function StockAdjustmentDialog({
           <select
             id="stock-direction"
             value={direction}
-            onChange={(event) => {
-              idempotencyKeyRef.current = null;
-              setDirection(event.target.value as "add" | "remove");
-            }}
+            onChange={(event) => handleDirectionChange(event.target.value as "add" | "remove")}
           >
             <option value="add">Receive stock</option>
             <option value="remove">Remove stock</option>
@@ -3446,11 +3490,9 @@ function StockAdjustmentDialog({
             idempotencyKeyRef.current = null;
             setReason(event.target.value);
           }}>
-            {["Stock received", "Damaged or expired", "Manual count correction", "Return restocked", "Other"].map(
-              (item) => (
-                <option key={item}>{item}</option>
-              )
-            )}
+            {availableReasons.map((item) => (
+              <option key={item} value={item}>{item}</option>
+            ))}
           </select>
         </div>
       </div>

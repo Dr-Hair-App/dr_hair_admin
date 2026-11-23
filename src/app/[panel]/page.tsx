@@ -14,6 +14,9 @@ const validPanelKeys: readonly string[] = [
   "notifications",
   "apiTraffic",
   "patients",
+  "payments",
+  "accounts",
+  "patient-accounts",
 ];
 
 export default async function DynamicPanelPage({

@@ -107,7 +107,7 @@ export function ReceivedPaymentsPanel({ onToast }: { onToast: (message: string) 
         <div>
           <h2 className="text-xl font-bold text-slate-800">Received Payments</h2>
           <p className="text-xs text-slate-500 mt-1">
-            Real-time ledger of Razorpay online transactions, OPD tokens, and cash on delivery.
+            Real-time ledger of Cashfree online transactions, OPD tokens, and cash on delivery.
           </p>
         </div>
         <button
@@ -249,7 +249,7 @@ export function ReceivedPaymentsPanel({ onToast }: { onToast: (message: string) 
                 <th className="py-3.5 px-4">Type & Reference</th>
                 <th className="py-3.5 px-4">Customer</th>
                 <th className="py-3.5 px-4">Method & Gateway</th>
-                <th className="py-3.5 px-4">Razorpay Txn ID</th>
+                <th className="py-3.5 px-4">Gateway Txn ID</th>
                 <th className="py-3.5 px-4 text-right">Amount</th>
                 <th className="py-3.5 px-4 text-center">Status</th>
                 <th className="py-3.5 px-4 text-center">Action</th>
@@ -258,8 +258,10 @@ export function ReceivedPaymentsPanel({ onToast }: { onToast: (message: string) 
             <tbody className="divide-y divide-slate-100">
               {payments.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-slate-400">
-                    {loading ? "Loading transactions…" : loadError ? <span role="alert">{loadError}</span> : "No payment records match the selected filters."}
+                  <td colSpan={8} className="p-0">
+                    <div className="sticky left-0 w-[calc(100vw-2.5rem)] sm:w-full max-w-full mx-auto px-4 py-12 text-center text-slate-400 box-border">
+                      {loading ? "Loading transactions…" : loadError ? <span role="alert">{loadError}</span> : "No payment records match the selected filters."}
+                    </div>
                   </td>
                 </tr>
               ) : (
@@ -308,9 +310,9 @@ export function ReceivedPaymentsPanel({ onToast }: { onToast: (message: string) 
                       <td className="py-3.5 px-4">
                         {payment.transaction_id ? (
                           <button
-                            onClick={() => copyToClipboard(payment.transaction_id!, "Razorpay ID")}
+                            onClick={() => copyToClipboard(payment.transaction_id!, "Gateway ID")}
                             className="inline-flex items-center gap-1 font-mono text-[11px] bg-slate-100 hover:bg-slate-200 text-slate-700 px-2 py-0.5 rounded transition"
-                            title="Click to copy Razorpay ID"
+                            title="Click to copy gateway ID"
                           >
                             <span>{payment.transaction_id}</span>
                             <Copy size={11} className="text-slate-400" />
