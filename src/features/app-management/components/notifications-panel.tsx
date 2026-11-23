@@ -446,7 +446,7 @@ export function NotificationsPanel({ onToast, onAudit }: { onToast: (message: st
           <div className="section-row !p-0 !pb-2">
             <div>
               <h2 className="card-title">Recent notification history</h2>
-              <p className="card-note">Delivered FCM push notifications and in-app announcements.</p>
+              <p className="card-note">Send status for Firebase push messages and in-app announcements. “Sent” means Firebase accepted the request; device delivery is not confirmed.</p>
             </div>
             <div className="flex items-center gap-2">
               <span className="text-[10px] text-slate-400">{historyLoading ? "Loading…" : historyError ? "History unavailable" : `${records.length} records`}</span>

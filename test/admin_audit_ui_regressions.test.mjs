@@ -311,6 +311,7 @@ describe("Admin audit UI regressions (mocked API only)", () => {
     const { context, page, pageErrors, apiRequests } = await newAdminPage("/content", { failNotificationHistoryOnce: true });
     try {
       await page.getByRole("tab", { name: "Notifications" }).click();
+      await page.getByText(/“Sent” means Firebase accepted the request; device delivery is not confirmed\./).waitFor({ state: "visible" });
       await page.getByRole("alert").filter({ hasText: "Mock notification history outage" }).waitFor({ state: "visible" });
       assert.equal(await page.getByText("No notifications recorded yet.").count(), 0);
       await page.getByRole("button", { name: "Try again" }).click();
