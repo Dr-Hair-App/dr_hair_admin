@@ -1554,11 +1554,7 @@ function ProductEditor({
         reportSubmitError("A selected image is no longer available. Remove it and choose it again before publishing.", "media");
         return;
       }
-      const finalStatus: ProductStatus = targetStatus
-        ? targetStatus
-        : !product && form.status === "Draft"
-        ? "Active"
-        : form.status;
+      const finalStatus: ProductStatus = targetStatus ?? form.status;
       const formToSubmit = { ...form, status: finalStatus };
       const success = await onSave(formToSubmit, product, orderedStagedImages);
       if (success) {
@@ -1835,12 +1831,18 @@ function ProductEditor({
                   id="product-status"
                   value={form.status}
                   onChange={(event) => setField("status", event.target.value as ProductStatus)}
+                  aria-describedby={!product ? "product-publishing-status-help" : undefined}
                   className="bg-white"
                 >
                   <option value="Active">🟢 Active (Immediately live in patient app)</option>
                   <option value="Draft">🟡 Draft (Saved in catalog, hidden from shop)</option>
                   <option value="Archived">⚪ Archived (Discontinued from new orders)</option>
                 </select>
+                {!product && (
+                  <p id="product-publishing-status-help" className="field-help">
+                    New products start as drafts. Review all four steps, then choose Save as Draft or Publish.
+                  </p>
+                )}
               </div>
 
               {/* Clinical Concern Tags */}
@@ -2751,18 +2753,6 @@ function ProductEditor({
                 <span className="ml-1 text-[11px]">Step 3 of 4</span>
               </div>
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
-                {isStep1Valid && isStep2Valid && (
-                  <button
-                    type="button"
-                    className="button button-secondary button-small text-teal-700 hover:text-teal-800 border-teal-200 inline-flex items-center justify-center gap-1"
-                    onClick={() => void handleSubmit()}
-                    disabled={isUploading || isSaving}
-                    title="Publish directly"
-                  >
-                    {isSaving ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
-                    <span>{product ? "Save now" : "Publish now"}</span>
-                  </button>
-                )}
                 <button
                   type="button"
                   className="button button-primary button-small inline-flex items-center justify-center gap-1.5"
