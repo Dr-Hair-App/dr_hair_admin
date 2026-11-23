@@ -22,7 +22,7 @@ after(async () => {
   await browser?.close();
 });
 
-async function newAdminPage(pageName, { failNotificationHistoryOnce = false, failAudienceCountOnce = false, adminRole = "super_admin", adminPermissions = [] } = {}) {
+async function newAdminPage(pageName, { failNotificationHistoryOnce = false, failAudienceCountOnce = false, failBillingLoadOnce = false, adminRole = "super_admin", adminPermissions = [] } = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await context.newPage();
   const pageErrors = [];
@@ -31,6 +31,7 @@ async function newAdminPage(pageName, { failNotificationHistoryOnce = false, fai
   let apiTrafficShrunk = false;
   let notificationHistoryReads = 0;
   let audienceCountReads = 0;
+  let billingReads = 0;
   page.on("pageerror", (error) => pageErrors.push(error.message));
   page.on("request", (request) => {
     const url = new URL(request.url());
@@ -77,6 +78,14 @@ async function newAdminPage(pageName, { failNotificationHistoryOnce = false, fai
       body = { status: "success", data: { coupons: [], items: [] } };
     } else if (url.pathname === "/api/admin/dashboard/summary") {
       body = { status: "success", data: { counts: {}, recentActivity: [] } };
+    } else if (url.pathname === "/api/admin/appointments/billing") {
+      billingReads += 1;
+      if (failBillingLoadOnce && billingReads === 1) {
+        status = 503;
+        body = { status: "error", message: "Mock appointment billing outage", data: null };
+      } else {
+        body = { status: "success", data: { configured: false, consultation_fee: null, pay_at_clinic_enabled: true, online_pay_enabled: true } };
+      }
     } else if (url.pathname === "/api/admin/api-traffic") {
       const secondPage = url.searchParams.get("page") === "2";
       const statusFilter = url.searchParams.get("statusClass");
@@ -489,16 +498,31 @@ describe("Admin audit UI regressions (mocked API only)", () => {
     }
   });
 
+  it("keeps appointment payment modes inactive after a billing API failure and retries safely", async (t) => {
+    if (!browser) return t.skip("Browser could not start.");
+    const { context, page, apiRequests, pageErrors } = await newAdminPage("/bookings", { failBillingLoadOnce: true });
+    try {
+      await page.locator("summary").filter({ hasText: "Appointment Payment Options & Consultation Fee" }).click();
+      await page.getByRole("alert").filter({ hasText: "Billing settings could not be loaded" }).waitFor({ state: "visible" });
+      assert.equal(await page.getByText("Selected · not active").count(), 2);
+      assert.equal(await page.getByText(/Appointment billing updated/).count(), 0);
+      await page.getByRole("button", { name: "Try again" }).click();
+      await page.getByText("Billing Unconfigured · Action Required").waitFor({ state: "visible" });
+      assert.equal(await page.getByText("Selected · not active").count(), 2);
+      assert.equal(apiRequests.filter((request) => new URL(request).pathname === "/api/admin/appointments/billing").length, 2);
+      assert.deepEqual(pageErrors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
   it("exports permission-gated patient CSV from the API and neutralizes spreadsheet formulas", async (t) => {
     if (!browser) return t.skip("Browser could not start.");
-    const { context, page, apiRequests, pageErrors } = await newAdminPage("/patients", {
+    const { context, page, apiRequests, pageErrors } = await newAdminPage("/", {
       adminRole: "admin",
       adminPermissions: ["patients.view", "patients.export"],
     });
     try {
-      await page.waitForTimeout(1000);
-      console.log("EXPORT DEBUG", (await page.locator("body").innerText()).slice(0, 900), apiRequests, pageErrors);
-      await page.getByRole("heading", { name: "Registered users" }).waitFor({ state: "visible" });
       await page.getByRole("button", { name: "Export Records" }).click();
       await page.getByText("1 patient record exported.").waitFor({ state: "visible" });
       assert.ok(apiRequests.some((request) => new URL(request).pathname === "/api/admin/exports/patients"));

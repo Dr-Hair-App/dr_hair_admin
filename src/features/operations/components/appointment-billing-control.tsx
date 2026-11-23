@@ -14,10 +14,12 @@ export function AppointmentBillingControl({
   const [payAtClinicEnabled, setPayAtClinicEnabled] = useState(true);
   const [onlinePayEnabled, setOnlinePayEnabled] = useState(true);
   const [firstAppointmentFree, setFirstAppointmentFree] = useState(false);
-  const [fee, setFee] = useState<number | null>(500);
-  const [isConfigured, setIsConfigured] = useState(true);
+  const [fee, setFee] = useState<number | null>(null);
+  const [isConfigured, setIsConfigured] = useState(false);
   const [zeroFeeWaiverConfirmed, setZeroFeeWaiverConfirmed] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [billingLoadError, setBillingLoadError] = useState("");
+  const [reloadBilling, setReloadBilling] = useState(0);
   const [saving, setSaving] = useState(false);
   const [feeError, setFeeError] = useState("");
   const feeInputRef = useRef<HTMLInputElement>(null);
@@ -59,10 +61,18 @@ export function AppointmentBillingControl({
           setFee(null);
         }
       })
-      .catch(() => { if (active) onToast("Could not load appointment billing settings."); })
+      .catch(() => {
+        if (!active) return;
+        setIsConfigured(false);
+        setFee(null);
+        setBillingLoadError("Billing settings could not be loaded. Appointment booking stays disabled until the policy is confirmed.");
+        onToast("Could not load appointment billing settings.");
+      })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [onToast]);
+  }, [onToast, reloadBilling]);
+
+  const billingReady = isConfigured && fee != null;
 
   const handleSave = async () => {
     setFeeError("");
@@ -186,6 +196,18 @@ export function AppointmentBillingControl({
       </summary>
 
       <div className="space-y-4 pt-4">
+        {billingLoadError && (
+          <div className="rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs text-rose-900" role="alert">
+            <p>{billingLoadError}</p>
+            <button type="button" className="button button-secondary button-small mt-2" onClick={() => {
+              setLoading(true);
+              setBillingLoadError("");
+              setReloadBilling((value) => value + 1);
+            }} disabled={loading}>
+              <RefreshCw size={12} /> Try again
+            </button>
+          </div>
+        )}
         {(!isConfigured || fee == null) && (
           <div className="rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-900 flex items-start gap-2.5" role="alert">
             <AlertTriangle size={16} className="text-amber-600 shrink-0 mt-0.5" />
@@ -201,7 +223,7 @@ export function AppointmentBillingControl({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
           {/* Toggle Card 1: Pay at Clinic */}
           <div className={`p-4 rounded-xl border transition-all ${
-            payAtClinicEnabled
+            payAtClinicEnabled && billingReady
               ? "border-teal-200/90 bg-teal-50/20"
               : "border-slate-200/80 bg-slate-50/50"
           } flex flex-col justify-between min-w-0`}>
@@ -231,19 +253,21 @@ export function AppointmentBillingControl({
                 </label>
               </div>
               <div className="text-[11px] text-slate-500 leading-4">
-                {payAtClinicEnabled
+                {payAtClinicEnabled && billingReady
                   ? "Active: Patients can book slot and pay at clinic desk. Recorded as Pending in appointments list."
+                  : payAtClinicEnabled
+                  ? "Selected, but unavailable until a valid billing policy is saved."
                   : "Inactive: Patients cannot choose clinic desk payment."}
               </div>
             </div>
             <div className="mt-2 text-[10px] font-semibold text-teal-700">
-              {payAtClinicEnabled ? "Shows 'Payment Pending' in admin & patient app" : "OFF"}
+              {payAtClinicEnabled && billingReady ? "Shows 'Payment Pending' in admin & patient app" : payAtClinicEnabled ? "Selected · not active" : "OFF"}
             </div>
           </div>
 
           {/* Toggle Card 2: Online Pay via Cashfree */}
           <div className={`p-4 rounded-xl border transition-all ${
-            onlinePayEnabled
+            onlinePayEnabled && billingReady
               ? "border-blue-200/90 bg-blue-50/20"
               : "border-slate-200/80 bg-slate-50/50"
           } flex flex-col justify-between min-w-0`}>
@@ -273,13 +297,15 @@ export function AppointmentBillingControl({
                 </label>
               </div>
               <div className="text-[11px] text-slate-500 leading-4">
-                {onlinePayEnabled
+                {onlinePayEnabled && billingReady
                   ? "Active: Patients can pay online instantly via UPI, Cards, Netbanking."
+                  : onlinePayEnabled
+                  ? "Selected, but unavailable until a valid billing policy is saved."
                   : "Inactive: Online payment checkout is disabled."}
               </div>
             </div>
             <div className="mt-2 text-[10px] font-semibold text-blue-700">
-              {onlinePayEnabled ? "Instant Verified Token with Cashfree" : "OFF"}
+              {onlinePayEnabled && billingReady ? "Instant Verified Checkout with Cashfree" : onlinePayEnabled ? "Selected · not active" : "OFF"}
             </div>
           </div>
 
@@ -315,7 +341,7 @@ export function AppointmentBillingControl({
               </div>
             </div>
             <div className="mt-2 text-[10px] font-semibold text-emerald-700">
-              {firstAppointmentFree ? "100% Free 1st OPD Visit" : "Standard Fee Applies"}
+              {firstAppointmentFree && billingReady ? "100% Free 1st OPD Visit" : firstAppointmentFree ? "Selected · not active" : "Standard Fee Applies"}
             </div>
           </div>
 

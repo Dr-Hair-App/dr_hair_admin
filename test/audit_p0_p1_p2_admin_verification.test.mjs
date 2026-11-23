@@ -14,6 +14,11 @@ describe("P0, P1, P2 Admin UI Audit Verification", () => {
     // 1. Must check configured flag and not coerce null to 0
     assert.match(code, /setIsConfigured\(/, "Must track configured state");
     assert.match(code, /setFee\(null\)/, "Must preserve fee as null when unconfigured (avoiding Number(null) to 0)");
+    assert.match(code, /useState<number \| null>\(null\)/, "Must not assume a default fee before the API response");
+    assert.match(code, /setIsConfigured\(false\);[\s\S]*setFee\(null\)/, "Must fail closed if the billing read fails");
+    assert.match(code, /billingLoadError/, "Must show a recoverable billing-read error");
+    assert.match(code, /setReloadBilling\(\(value\) => value \+ 1\)/, "Must provide a retry path after billing-read failure");
+    assert.match(code, /Selected · not active/, "Must not label saved payment toggles as active without configured billing");
 
     // 2. Fee of 0 requires explicit confirmation / zero-fee waiver
     assert.match(code, /zeroFeeWaiverConfirmed/, "Must enforce explicit confirmation for 0 fee");
@@ -88,6 +93,12 @@ describe("P0, P1, P2 Admin UI Audit Verification", () => {
     assert.match(code, /normalizeStageValue/, "Must define normalizeStageValue for stage option matching");
     assert.match(code, /STAGE_OPTIONS/, "Must define STAGE_OPTIONS array");
     assert.match(code, /value=\{normalizeStageValue\(overrideStage\)\}/, "Select must use normalized stage value");
+
+    // 3. Persisted prognosis labels must resolve to a visible option and remain selected.
+    assert.match(code, /normalizePrognosisValue/, "Must normalize persisted prognosis labels");
+    assert.match(code, /value=\{normalizePrognosisValue\(overridePrognosis\)\}/, "Prognosis select must display the value that will be saved");
+    assert.match(code, /good reversibility/, "Must map the previously stored Good reversibility value");
+    assert.match(code, /PROGNOSIS_OPTIONS\.map/, "Must render the canonical prognosis options");
   });
 
   it("P1: Care-plan lifecycle edit and withdraw controls connected to backend endpoints", async () => {

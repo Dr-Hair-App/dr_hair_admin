@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
+  Download,
   FileText,
   HeartPulse,
   Mail,
@@ -365,7 +366,7 @@ export function Dashboard({
     paymentMethod = "Cash",
   ) => {
     try {
-      const payload: Record<string, any> = { payment_status: paymentStatus };
+      const payload: Record<string, unknown> = { payment_status: paymentStatus };
       if (paymentStatus === "Paid") {
         payload.payment_method = paymentMethod;
       }
@@ -607,6 +608,9 @@ export function Dashboard({
           totalCount={registeredPatientTotal}
           loadState={registeredPatientsState}
           onOpenPatient={onOpenPatient}
+          permissions={permissions}
+          onAudit={onAudit}
+          onToast={onToast}
         />
       )}
 
@@ -1214,11 +1218,17 @@ function RegisteredPatients({
   totalCount: initialTotalCount,
   loadState: initialLoadState,
   onOpenPatient,
+  permissions = [],
+  onAudit = () => {},
+  onToast = () => {},
 }: {
   patients: RegisteredPatient[];
   totalCount: number;
   loadState: "loading" | "ready" | "error";
   onOpenPatient: (patientId: string) => void;
+  permissions?: string[];
+  onAudit?: (action: string, target: string) => void;
+  onToast?: (message: string) => void;
 }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -1228,6 +1238,7 @@ function RegisteredPatients({
   const [serverTotal, setServerTotal] = useState<number | null>(null);
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const [exportingPatients, setExportingPatients] = useState(false);
 
   // Debounce search query by 350ms
   useEffect(() => {
@@ -1341,6 +1352,45 @@ function RegisteredPatients({
       : initialLoadState;
   const totalPages = Math.max(1, Math.ceil(activeTotal / pageSize));
 
+  const exportPatientRecords = async () => {
+    if (!permissions.includes("patients.export") || exportingPatients) return;
+    setExportingPatients(true);
+    try {
+      const response = await fetch("/api/admin/exports/patients", { cache: "no-store" });
+      const payload: unknown = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const message = payload && typeof payload === "object" && "message" in payload && typeof payload.message === "string"
+          ? payload.message
+          : "Patient records could not be exported.";
+        throw new Error(message);
+      }
+      const data = payload && typeof payload === "object" && "data" in payload && payload.data && typeof payload.data === "object"
+        ? payload.data as { items?: unknown[]; count?: number }
+        : null;
+      const rows = Array.isArray(data?.items) ? data.items.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object" && !Array.isArray(item))) : [];
+      const columns = ["id", "patientCode", "name", "email", "phone", "age", "gender", "city", "occupation", "created_at"] as const;
+      const csvCell = (value: unknown) => {
+        let text = value == null ? "" : String(value);
+        if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+        return `"${text.replaceAll('"', '""')}"`;
+      };
+      const csv = [columns.map(csvCell).join(","), ...rows.map((row) => columns.map((column) => csvCell(row[column])).join(","))].join("\r\n");
+      const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `dr-hair-patient-records-${new Date().toISOString().slice(0, 10)}.csv`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const count = Number(data?.count ?? rows.length);
+      onAudit("exported patient records", `${count} patient records`);
+      onToast(`${count} patient record${count === 1 ? "" : "s"} exported.`);
+    } catch (cause) {
+      onToast(cause instanceof Error ? cause.message : "Patient records could not be exported.");
+    } finally {
+      setExportingPatients(false);
+    }
+  };
+
   return (
     <section
       id="registered-patients"
@@ -1359,6 +1409,10 @@ function RegisteredPatients({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
+          {permissions.includes("patients.export") && <button type="button" className="button button-secondary" onClick={() => void exportPatientRecords()} disabled={exportingPatients}>
+            <Download size={14} />
+            {exportingPatients ? "Exporting…" : "Export Records"}
+          </button>}
           {/* Server-side Debounced Search */}
           <div className="relative w-full sm:w-72">
             <label htmlFor="dashboard-patient-search" className="sr-only">

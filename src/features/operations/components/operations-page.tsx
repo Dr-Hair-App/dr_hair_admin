@@ -12,7 +12,6 @@ import {
   CheckCircle2,
   Clock,
   DollarSign,
-  Download,
   Eye,
   FileText,
   Filter,
@@ -83,7 +82,6 @@ function CareOperationsPage({
   const [apiPatientState, setApiPatientState] = useState<"loading" | "ready" | "error">("loading");
   const [apiPatientError, setApiPatientError] = useState("");
   const [reloadPatients, setReloadPatients] = useState(0);
-  const [exportingPatients, setExportingPatients] = useState(false);
   const patients = apiPatients;
 
   const [apiBookings, setApiBookings] = useState<BookingRecord[]>([]);
@@ -120,44 +118,6 @@ function CareOperationsPage({
   const [clinicHolidays, setClinicHolidays] = useState<string[]>([]);
   const [reloadHolidays, setReloadHolidays] = useState(0);
 
-  const exportPatientRecords = async () => {
-    if (!permissions.includes("patients.export") || exportingPatients) return;
-    setExportingPatients(true);
-    try {
-      const response = await fetch("/api/admin/exports/patients", { cache: "no-store" });
-      const payload: unknown = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        const message = payload && typeof payload === "object" && "message" in payload && typeof payload.message === "string"
-          ? payload.message
-          : "Patient records could not be exported.";
-        throw new Error(message);
-      }
-      const data = payload && typeof payload === "object" && "data" in payload && payload.data && typeof payload.data === "object"
-        ? payload.data as { items?: unknown[]; count?: number }
-        : null;
-      const rows = Array.isArray(data?.items) ? data.items.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object" && !Array.isArray(item))) : [];
-      const columns = ["id", "patientCode", "name", "email", "phone", "age", "gender", "city", "occupation", "created_at"] as const;
-      const csvCell = (value: unknown) => {
-        let text = value == null ? "" : String(value);
-        if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
-        return `"${text.replaceAll('"', '""')}"`;
-      };
-      const csv = [columns.map(csvCell).join(","), ...rows.map((row) => columns.map((column) => csvCell(row[column])).join(","))].join("\r\n");
-      const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8" }));
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `dr-hair-patient-records-${new Date().toISOString().slice(0, 10)}.csv`;
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      const count = Number(data?.count ?? rows.length);
-      onAudit("exported patient records", `${count} patient records`);
-      onToast(`${count} patient record${count === 1 ? "" : "s"} exported.`);
-    } catch (cause) {
-      onToast(cause instanceof Error ? cause.message : "Patient records could not be exported.");
-    } finally {
-      setExportingPatients(false);
-    }
-  };
   const [newHolidayDate, setNewHolidayDate] = useState("");
   const [appointmentDate, setAppointmentDate] = useState("");
   const [appointmentSlot, setAppointmentSlot] = useState("");
@@ -552,9 +512,6 @@ function CareOperationsPage({
       onQueryChange={setQuery}
       onPageChange={(page) => setPatientPageState({ search: apiSearch, page })}
       onRetry={() => setReloadPatients((value) => value + 1)}
-      canExport={permissions.includes("patients.export")}
-      exporting={exportingPatients}
-      onExport={() => void exportPatientRecords()}
       onOpenPatient={(id) => onOpenPatient ? onOpenPatient(String(id)) : router.push(`/patients/${encodeURIComponent(id)}`)}
     />;
   }
@@ -1672,9 +1629,6 @@ function PatientDirectory({
   onQueryChange,
   onPageChange,
   onRetry,
-  canExport,
-  exporting,
-  onExport,
   onOpenPatient,
 }: {
   patients: PatientRecord[];
@@ -1687,9 +1641,6 @@ function PatientDirectory({
   onQueryChange: (value: string) => void;
   onPageChange: (page: number) => void;
   onRetry: () => void;
-  canExport: boolean;
-  exporting: boolean;
-  onExport: () => void;
   onOpenPatient: (id: string) => void;
 }) {
   return <div className="page-wrap w-full min-w-0">
@@ -1697,10 +1648,6 @@ function PatientDirectory({
       eyebrow="Patient Directory"
       title="Registered users"
       description="Browse patient profiles from the mobile app. Select a patient to open their full profile, submitted assessments, reports, and treatment suggestions."
-      action={canExport ? <button type="button" className="button button-secondary" onClick={onExport} disabled={exporting}>
-        <Download size={14} />
-        {exporting ? "Exporting…" : "Export Records"}
-      </button> : undefined}
     />
     <section className="card">
       <div className="card-head"><div><h2 className="card-title">Patient profiles</h2><p className="card-note">Search is debounced and results are paginated by the backend.</p></div></div>

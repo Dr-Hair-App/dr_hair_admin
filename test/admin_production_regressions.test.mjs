@@ -74,7 +74,7 @@ describe("Admin production regression guards", () => {
   });
 
   it("connects patient export to the permission-gated API and escapes spreadsheet formulas", async () => {
-    const page = await read("../src/features/operations/components/operations-page.tsx");
+    const page = await read("../src/features/dashboard/components/dashboard.tsx");
     assert.match(page, /permissions\.includes\("patients\.export"\)/);
     assert.match(page, /fetch\("\/api\/admin\/exports\/patients"/);
     assert.match(page, /if \(\/\^\[=\+\\-@\\t\\r\]\/\.test\(text\)\) text = `'\$\{text\}`/);

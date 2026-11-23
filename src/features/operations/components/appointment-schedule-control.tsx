@@ -17,10 +17,11 @@ type Schedule = {
   room: string;
   appointment_duration_minutes: number | null;
   appointment_services: string[];
+  max_daily_appointments?: number | null;
   is_configured: boolean;
 };
 
-const emptySchedule = (): Schedule => ({ timezone: "Asia/Kolkata", booking_window_days: null, slot_interval_minutes: null, weekly_closed_weekdays: [], sessions: [], clinic_name: "", clinic_address: "", doctor_name: "", room: "", appointment_duration_minutes: null, appointment_services: [], is_configured: false });
+const emptySchedule = (): Schedule => ({ timezone: "Asia/Kolkata", booking_window_days: null, slot_interval_minutes: null, weekly_closed_weekdays: [], sessions: [], clinic_name: "", clinic_address: "", doctor_name: "", room: "", appointment_duration_minutes: null, appointment_services: [], max_daily_appointments: null, is_configured: false });
 const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 export function AppointmentScheduleControl({ onToast, onAudit = () => {}, onUpdated = () => {} }: { onToast: (message: string) => void; onAudit?: (action: string, target: string) => void; onUpdated?: () => void }) {
@@ -50,6 +51,7 @@ export function AppointmentScheduleControl({ onToast, onAudit = () => {}, onUpda
           room: String(data.room || ""),
           appointment_duration_minutes: typeof data.appointment_duration_minutes === "number" ? data.appointment_duration_minutes : null,
           appointment_services: Array.isArray(data.appointment_services) ? data.appointment_services.map(String) : [],
+          max_daily_appointments: typeof data.max_daily_appointments === "number" ? data.max_daily_appointments : (typeof data.daily_limit === "number" ? data.daily_limit : null),
           is_configured: Boolean(data.is_configured),
         });
       })
@@ -100,6 +102,7 @@ export function AppointmentScheduleControl({ onToast, onAudit = () => {}, onUpda
         <label className="field">Clinic timezone (IANA name)<input required maxLength={80} value={schedule.timezone} onChange={(event) => update({ timezone: event.target.value })} placeholder="Asia/Kolkata" /></label>
         <label className="field">Booking window (days)<input type="number" min={1} max={365} value={schedule.booking_window_days ?? ""} onChange={(event) => update({ booking_window_days: Number(event.target.value) || null })} placeholder="Set number of days" /></label>
         <label className="field">Slot interval (minutes)<input type="number" min={5} max={60} step={5} value={schedule.slot_interval_minutes ?? ""} onChange={(event) => update({ slot_interval_minutes: Number(event.target.value) || null })} placeholder="Set slot length" /></label>
+        <label className="field">Daily appointment limit<input type="number" min={0} max={500} value={schedule.max_daily_appointments ?? ""} onChange={(event) => update({ max_daily_appointments: Number(event.target.value) || null })} placeholder="0 for unlimited appointments" /></label>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="field">Clinic name<input maxLength={120} value={schedule.clinic_name} onChange={(event) => update({ clinic_name: event.target.value })} placeholder="Clinic name shown to patients" /></label>

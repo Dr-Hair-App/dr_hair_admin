@@ -190,6 +190,26 @@ export function normalizeStageValue(input?: string | null): string {
   return trimmed;
 }
 
+export const PROGNOSIS_OPTIONS = [
+  "High Reversibility with consistent care (90%+ recovery)",
+  "Good Prognosis (Visible stabilization & regrowth in 90-120 days)",
+  "Moderate Prognosis (Requires sustained clinical stimulation)",
+  "Guarded Prognosis (Advanced miniaturization observed)",
+] as const;
+
+export function normalizePrognosisValue(input?: string | null): string {
+  const trimmed = input?.trim() || "";
+  const exact = PROGNOSIS_OPTIONS.find((option) => option.toLowerCase() === trimmed.toLowerCase());
+  if (exact) return exact;
+
+  const normalized = trimmed.toLowerCase();
+  if (!normalized || normalized.includes("good reversibility") || normalized.includes("good prognosis")) return PROGNOSIS_OPTIONS[1];
+  if (normalized.includes("high reversibility") || normalized.includes("90%+")) return PROGNOSIS_OPTIONS[0];
+  if (normalized.includes("moderate")) return PROGNOSIS_OPTIONS[2];
+  if (normalized.includes("guarded")) return PROGNOSIS_OPTIONS[3];
+  return trimmed;
+}
+
 export function normalizeAiStatus(
   status?: string | null,
   aiObj?: Record<string, unknown> | null
@@ -449,10 +469,11 @@ export function PatientAssessmentDetailPage({
       setOverrideStage(normalizeStageValue(ov.hair_loss_stage || "Stage 2"));
       setOverrideScalpScore(ov.scalp_score != null ? String(ov.scalp_score) : "");
       setOverridePrimaryConcern(ov.primary_concern || "");
-      setOverridePrognosis(ov.prognosis || "Good reversibility with consistent care");
+      setOverridePrognosis(normalizePrognosisValue(ov.prognosis));
       setOverrideNotes(ov.notes || "");
     } else {
       setOverrideStage(normalizeStageValue(String(test.hair_loss_stage || test.stage || "Stage 2")));
+      setOverridePrognosis(normalizePrognosisValue());
       setOverridePrimaryConcern(String(test.primary_concern || test.main_concern || "Hair loss & thinning"));
     }
 
@@ -1949,14 +1970,14 @@ export function PatientAssessmentDetailPage({
                       Prognosis & Expected Recovery
                     </label>
                     <select
-                      value={overridePrognosis}
+                      value={normalizePrognosisValue(overridePrognosis)}
                       onChange={(e) => setOverridePrognosis(e.target.value)}
                       className="w-full rounded-xl border border-slate-200 bg-white p-2.5 text-xs font-medium text-slate-800 focus:border-purple-500 focus:outline-hidden"
                     >
-                      <option value="High Reversibility with consistent care (90%+ recovery)">High Reversibility with consistent care (90%+ recovery)</option>
-                      <option value="Good Prognosis (Visible stabilization & regrowth in 90-120 days)">Good Prognosis (Visible stabilization & regrowth in 90-120 days)</option>
-                      <option value="Moderate Prognosis (Requires sustained clinical stimulation)">Moderate Prognosis (Requires sustained clinical stimulation)</option>
-                      <option value="Guarded Prognosis (Advanced miniaturization observed)">Guarded Prognosis (Advanced miniaturization observed)</option>
+                      {PROGNOSIS_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
+                      {!PROGNOSIS_OPTIONS.includes(normalizePrognosisValue(overridePrognosis) as typeof PROGNOSIS_OPTIONS[number]) && Boolean(overridePrognosis.trim()) && (
+                        <option value={overridePrognosis}>{overridePrognosis}</option>
+                      )}
                     </select>
                   </div>
 
