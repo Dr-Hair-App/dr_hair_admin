@@ -8,6 +8,7 @@ import {
 import { Avatar, Modal, StatusPill, TableToolbar } from "../../shared/components/ui";
 import { AdminTab, AdminTabBar } from "../../shared/components/admin-tab-bar";
 import { formatCurrency } from "../../commerce/lib/format";
+import { parseRefundAmount, resolveOrderActionReason } from "../utils/order-transaction-validation.mjs";
 import type { OrderFulfillmentStatus, OrderPaymentStatus, OrderRecord } from "../../shared/types";
 import { ReceivedPaymentsPanel } from "./received-payments-panel";
 import { cachedFetch } from "../../shared/lib/api-cache";
@@ -233,9 +234,11 @@ export function OrdersPage({ globalSearch, onToast, onAudit = () => {}, canExpor
   const [shiprocketLoading, setShiprocketLoading] = useState(false);
   const [cancelOrder, setCancelOrder] = useState<OrderRecord | null>(null);
   const [cancelReason, setCancelReason] = useState("Customer requested cancellation");
+  const [cancelOtherReason, setCancelOtherReason] = useState("");
   const [refundOrder, setRefundOrder] = useState<OrderRecord | null>(null);
   const [refundAmount, setRefundAmount] = useState("");
   const [refundReason, setRefundReason] = useState("Customer return");
+  const [refundOtherReason, setRefundOtherReason] = useState("");
   const [restockReturnedItems, setRestockReturnedItems] = useState(false);
   const [returnOrder, setReturnOrder] = useState<OrderRecord | null>(null);
   const [returnReason, setReturnReason] = useState("Changed my mind");
@@ -463,15 +466,20 @@ export function OrdersPage({ globalSearch, onToast, onAudit = () => {}, canExpor
 
   const confirmCancellation = async () => {
     if (!cancelOrder) return;
+    const reason = resolveOrderActionReason(cancelReason, cancelOtherReason);
+    if (!reason) {
+      onToast("Enter a cancellation reason (up to 300 characters).");
+      return;
+    }
     try {
       const res = await fetch(`/api/admin/orders/${cancelOrder.id}/cancel`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reason: cancelReason }),
+        body: JSON.stringify({ reason }),
       });
       await requireSuccess(res);
       await reloadOrders();
-      onAudit("cancelled order", `${cancelOrder.id} · ${cancelReason}`);
+      onAudit("cancelled order", `${cancelOrder.id} · ${reason}`);
       onToast("Order cancelled and inventory released.");
       setCancelOrder(null);
       setSelectedOrderId(null);
@@ -517,19 +525,20 @@ export function OrdersPage({ globalSearch, onToast, onAudit = () => {}, canExpor
 
   const confirmRefund = async () => {
     if (!refundOrder) return;
-    const amount = Math.round(Number(refundAmount));
+    const reason = resolveOrderActionReason(refundReason, refundOtherReason);
     const previousRefund = refundOrder.refundAmount ?? 0;
     const pendingRefund = refundOrder.refundPendingAmount ?? 0;
     const remaining = parseAmount(refundOrder) - previousRefund - pendingRefund;
-    if (!Number.isFinite(amount) || amount <= 0 || amount > remaining || !refundReason.trim()) {
-      onToast(`Enter a refund between ₹1 and ${formatCurrency(remaining)} and add a reason.`);
+    const amount = parseRefundAmount(refundAmount, remaining);
+    if (amount === null || !reason) {
+      onToast(`Enter a valid refund between ₹1.00 and ${formatCurrency(remaining)} and add a reason.`);
       return;
     }
     try {
       const res = await fetch(`/api/admin/orders/${encodeURIComponent(refundOrder.id)}/refund`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amount, reason: refundReason, restock_inventory: restockReturnedItems }),
+        body: JSON.stringify({ amount, reason, restock_inventory: restockReturnedItems }),
       });
       const result = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(result.message || "Cashfree refund could not be requested.");
@@ -583,7 +592,7 @@ export function OrdersPage({ globalSearch, onToast, onAudit = () => {}, canExpor
     setDateCutoff(days ? Date.now() - days * 24 * 60 * 60 * 1000 : null);
   };
   const clearFilters = () => { setQuery(""); setPaymentFilter("Any payment"); setDateFilter("All dates"); setDateCutoff(null); setProductFilter("All products"); setCouponFilter("All coupons"); setTab("All orders"); setSelectedIds([]); };
-  const setRefundTarget = (order: OrderRecord) => { setRefundOrder(order); setRefundAmount(String(Math.max(0, parseAmount(order) - (order.refundAmount ?? 0) - (order.refundPendingAmount ?? 0)))); setRefundReason("Customer return"); setRestockReturnedItems(false); };
+  const setRefundTarget = (order: OrderRecord) => { setRefundOrder(order); setRefundAmount(String(Math.max(0, parseAmount(order) - (order.refundAmount ?? 0) - (order.refundPendingAmount ?? 0)))); setRefundReason("Customer return"); setRefundOtherReason(""); setRestockReturnedItems(false); };
   const toggleSelection = (id: string, checked: boolean) => setSelectedIds((current) => checked ? [...new Set([...current, id])] : current.filter((item) => item !== id));
   const selectableVisible = filteredOrders.filter(canStartPreparing).map((order) => order.id);
   const allVisibleSelected = selectableVisible.length > 0 && selectableVisible.every((id) => selectedIds.includes(id));
@@ -683,15 +692,15 @@ export function OrdersPage({ globalSearch, onToast, onAudit = () => {}, canExpor
           {selectedOrder.shiprocketShipmentId && <div className="order-action-notice"><Truck size={14} /><span>Shiprocket {selectedOrder.shiprocketStatus || "shipment created"}{selectedOrder.shiprocketPickupStatus ? ` · pickup ${selectedOrder.shiprocketPickupStatus}` : " · pickup pending"}{selectedOrder.shiprocketRate ? ` · quoted ₹${selectedOrder.shiprocketRate}` : ""}{selectedOrder.shiprocketEta ? ` · ETA ${selectedOrder.shiprocketEta}` : ""}</span>{selectedOrder.shiprocketLabelUrl && <a href={selectedOrder.shiprocketLabelUrl} target="_blank" rel="noreferrer">Label</a>}{selectedOrder.shiprocketManifestUrl && <a href={selectedOrder.shiprocketManifestUrl} target="_blank" rel="noreferrer">Manifest</a>}</div>}
           {selectedOrder.status === "Preparing" && <div className="shipping-entry"><div className="field-heading"><Truck size={14} />Dispatch details</div>{selectedOrder.shiprocketShipmentId ? <><p className="form-help">Shiprocket shipment {selectedOrder.shiprocketShipmentId} · AWB {selectedOrder.trackingNumber || "pending"}. Confirm pickup only after the courier has collected the parcel.</p>{/fail|error|exception/i.test(`${selectedOrder.shiprocketPickupStatus} ${selectedOrder.shiprocketStatus}`) && <button className="button button-secondary" type="button" disabled={shiprocketLoading} onClick={() => void retryShiprocketPickup(selectedOrder)}>{shiprocketLoading ? "Retrying pickup…" : "Retry failed pickup"}</button>}</> : selectedOrder.shiprocketStatus === "needs_review" || selectedOrder.shiprocketStatus === "processing" ? <div className="order-action-notice"><ShieldAlert size={14} /><span>Shiprocket request needs reconciliation in the Shiprocket panel before retrying.</span></div> : <button className="button button-secondary" type="button" disabled={shiprocketLoading} onClick={() => void createShiprocketShipment(selectedOrder)}><Truck size={13} />{shiprocketLoading ? "Creating Shiprocket shipment…" : "Create Shiprocket shipment & request pickup"}</button>}<div className="form-grid-two"><div className="field"><label htmlFor="order-courier">Courier</label><input id="order-courier" value={dispatchDetails.courier} onChange={(event) => setDispatchByOrder((current) => ({ ...current, [selectedOrder.id]: { ...dispatchDetails, courier: event.target.value } }))} placeholder="e.g. Delhivery" /></div><div className="field"><label htmlFor="order-tracking">Tracking / AWB number</label><input id="order-tracking" value={dispatchDetails.trackingNumber} onChange={(event) => setDispatchByOrder((current) => ({ ...current, [selectedOrder.id]: { ...dispatchDetails, trackingNumber: event.target.value } }))} placeholder="Enter courier tracking number" /></div></div>{!selectedOrder.shiprocketShipmentId && <div className="field"><label htmlFor="order-tracking-url">Courier tracking link (HTTPS, optional)</label><input id="order-tracking-url" type="url" value={dispatchDetails.trackingUrl} onChange={(event) => setDispatchByOrder((current) => ({ ...current, [selectedOrder.id]: { ...dispatchDetails, trackingUrl: event.target.value } }))} placeholder="https://courier.example/track/…" /></div>}<p className="form-help">Use Shiprocket to create a shipment and request pickup, or enter courier details manually. Manual links are shown as an external tracking option.</p></div>}
           {selectedOrder.paymentStatus !== "Paid" && selectedOrder.paymentMethod !== "Cash on Delivery" && ["New", "Needs attention"].includes(selectedOrder.status) && <div className="order-action-notice"><ShieldAlert size={14} /><span>Payment is {selectedOrder.paymentStatus?.toLowerCase() ?? "not confirmed"}. Confirm payment before starting fulfilment.</span></div>}
-          <div className="order-modal-actions">{canCancel(selectedOrder) && <button className="button button-secondary danger-button" onClick={() => { setCancelOrder(selectedOrder); setCancelReason("Customer requested cancellation"); }}>Cancel order</button>}{canRefund(selectedOrder) && <button className="button button-secondary" onClick={() => setRefundTarget(selectedOrder)}><Undo2 size={13} />Record refund</button>}</div>
+          <div className="order-modal-actions">{canCancel(selectedOrder) && <button className="button button-secondary danger-button" onClick={() => { setCancelOrder(selectedOrder); setCancelReason("Customer requested cancellation"); setCancelOtherReason(""); }}>Cancel order</button>}{canRefund(selectedOrder) && <button className="button button-secondary" onClick={() => setRefundTarget(selectedOrder)}><Undo2 size={13} />Record refund</button>}</div>
           {selectedOrder.status === "Delivered" && <div className="order-modal-actions"><button className="button button-secondary" onClick={() => { setReturnOrder(selectedOrder); setReturnReason("Changed my mind"); }}>Log a return request</button></div>}
           {selectedOrder.status === "Return requested" && <div className="order-action-notice"><Truck size={14} /><span>Return review · {selectedOrder.returnReason || "Reason not recorded"}{selectedOrder.shiprocketReturnAwb ? ` · Reverse AWB ${selectedOrder.shiprocketReturnAwb}` : ""}</span>{!selectedOrder.shiprocketReturnAwb && <button className="button button-secondary" type="button" disabled={shiprocketLoading || selectedOrder.shiprocketStatus === "return_needs_review" || selectedOrder.shiprocketStatus === "return_processing"} onClick={() => void createReversePickup(selectedOrder)}>{shiprocketLoading ? "Creating reverse pickup…" : "Create reverse pickup"}</button>}</div>}
           <p className="form-help order-demo-footnote">Actions sync with backend API and live patient order timeline.</p>
         </Modal>}
 
-        {cancelOrder && <Modal title="Cancel order" description={`${cancelOrder.id} · ${cancelOrder.customer}`} submitLabel="Record cancellation" onClose={() => setCancelOrder(null)} onSubmit={confirmCancellation}><div className="field"><label htmlFor="cancel-reason">Cancellation reason</label><select id="cancel-reason" value={cancelReason} onChange={(event) => setCancelReason(event.target.value)}>{["Customer requested cancellation", "Payment issue", "Item unavailable", "Address issue", "Other"].map((reason) => <option key={reason}>{reason}</option>)}</select></div><div className="order-action-notice"><ShieldAlert size={14} /><span>Cancellation does not refund a captured payment automatically. Record the refund separately after confirming it with the payment provider.</span></div></Modal>}
+        {cancelOrder && <Modal title="Cancel order" description={`${cancelOrder.id} · ${cancelOrder.customer}`} submitLabel="Record cancellation" onClose={() => setCancelOrder(null)} onSubmit={confirmCancellation}><div className="field"><label htmlFor="cancel-reason">Cancellation reason</label><select id="cancel-reason" value={cancelReason} onChange={(event) => setCancelReason(event.target.value)}>{["Customer requested cancellation", "Payment issue", "Item unavailable", "Address issue", "Other"].map((reason) => <option key={reason}>{reason}</option>)}</select></div>{cancelReason === "Other" && <div className="field"><label htmlFor="cancel-other-reason">Describe the reason</label><input id="cancel-other-reason" maxLength={300} value={cancelOtherReason} onChange={(event) => setCancelOtherReason(event.target.value)} placeholder="Enter a short reason" /></div>}<div className="order-action-notice"><ShieldAlert size={14} /><span>Cancellation does not refund a captured payment automatically. Record the refund separately after confirming it with the payment provider.</span></div></Modal>}
         {returnOrder && <Modal title="Log a return request" description={`${returnOrder.id} · ${returnOrder.customer}`} submitLabel="Save return request" onClose={() => setReturnOrder(null)} onSubmit={confirmReturn}><div className="field"><label htmlFor="return-reason">Return reason</label><select id="return-reason" value={returnReason} onChange={(event) => setReturnReason(event.target.value)}>{["Changed my mind", "Damaged item", "Wrong item sent", "Product quality issue", "Other"].map((reason) => <option key={reason}>{reason}</option>)}</select></div><div className="order-action-notice"><Truck size={14} /><span>This creates a return review task for the operations team.</span></div></Modal>}
-        {refundOrder && <Modal title="Request Cashfree refund" description={`${refundOrder.id} · ${refundOrder.customer}`} submitLabel="Submit refund request" onClose={() => setRefundOrder(null)} onSubmit={confirmRefund}><div className="order-refund-context"><BadgeIndianRupee size={16} /><span>Remaining refundable amount<strong>{formatCurrency(Math.max(0, parseAmount(refundOrder) - (refundOrder.refundAmount ?? 0) - (refundOrder.refundPendingAmount ?? 0)))}</strong></span></div><div className="form-grid-two"><div className="field"><label htmlFor="refund-amount">Refund amount (₹)</label><input id="refund-amount" type="number" min="1" step="1" max={Math.max(0, parseAmount(refundOrder) - (refundOrder.refundAmount ?? 0) - (refundOrder.refundPendingAmount ?? 0))} value={refundAmount} onChange={(event) => setRefundAmount(event.target.value)} /></div><div className="field"><label htmlFor="refund-reason">Reason</label><select id="refund-reason" value={refundReason} onChange={(event) => setRefundReason(event.target.value)}>{["Customer return", "Damaged item", "Wrong item sent", "Partial order issue", "Customer goodwill", "Other"].map((reason) => <option key={reason}>{reason}</option>)}</select></div></div><label className="order-action-notice"><input type="checkbox" checked={restockReturnedItems} disabled={Number(refundAmount) + (refundOrder.refundAmount ?? 0) < parseAmount(refundOrder)} onChange={(event) => setRestockReturnedItems(event.target.checked)} /><span>Restock all returned items after Cashfree confirms a full refund. Partial refunds cannot restock the whole order.</span></label><div className="order-action-notice"><ShieldAlert size={14} /><span>The refund is sent to Cashfree. The order will show pending until Cashfree confirms processing.</span></div></Modal>}
+        {refundOrder && <Modal title="Request Cashfree refund" description={`${refundOrder.id} · ${refundOrder.customer}`} submitLabel="Submit refund request" onClose={() => setRefundOrder(null)} onSubmit={confirmRefund}><div className="order-refund-context"><BadgeIndianRupee size={16} /><span>Remaining refundable amount<strong>{formatCurrency(Math.max(0, parseAmount(refundOrder) - (refundOrder.refundAmount ?? 0) - (refundOrder.refundPendingAmount ?? 0)))}</strong></span></div><div className="form-grid-two"><div className="field"><label htmlFor="refund-amount">Refund amount (₹)</label><input id="refund-amount" type="number" min="1" step="0.01" max={Math.max(0, parseAmount(refundOrder) - (refundOrder.refundAmount ?? 0) - (refundOrder.refundPendingAmount ?? 0))} value={refundAmount} onChange={(event) => setRefundAmount(event.target.value)} /></div><div className="field"><label htmlFor="refund-reason">Reason</label><select id="refund-reason" value={refundReason} onChange={(event) => setRefundReason(event.target.value)}>{["Customer return", "Damaged item", "Wrong item sent", "Partial order issue", "Customer goodwill", "Other"].map((reason) => <option key={reason}>{reason}</option>)}</select></div></div>{refundReason === "Other" && <div className="field"><label htmlFor="refund-other-reason">Describe the reason</label><input id="refund-other-reason" maxLength={300} value={refundOtherReason} onChange={(event) => setRefundOtherReason(event.target.value)} placeholder="Enter a short reason" /></div>}<label className="order-action-notice"><input type="checkbox" checked={restockReturnedItems} disabled={Number(refundAmount) + (refundOrder.refundAmount ?? 0) < parseAmount(refundOrder)} onChange={(event) => setRestockReturnedItems(event.target.checked)} /><span>Restock all returned items after Cashfree confirms a full refund. Partial refunds cannot restock the whole order.</span></label><div className="order-action-notice"><ShieldAlert size={14} /><span>Confirm eligibility under the Returns & Refunds policy and complete any return inspection first. Cashfree refunds remain pending until the provider confirms processing.</span></div></Modal>}
       </>
     )}
     </div>

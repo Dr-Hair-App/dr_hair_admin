@@ -64,11 +64,12 @@ export function ApiTrafficPage() {
     return () => controller.abort();
   }, [page, statusClass, surface, windowRange, refreshKey]);
 
-  return <div className="page-wrap workspace-page w-full min-w-0">
+  return <div className="page-wrap workspace-page api-traffic-page">
     <PageHeader eyebrow="System operations" title="API Traffic" description="Review Admin or patient API traffic by source. Duration is Worker processing time; request bodies and patient data are never stored." />
-    <section className="card space-y-4" aria-label="API traffic history">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-2">
+    
+    <section className="card" aria-label="API traffic history">
+      <div className="traffic-toolbar">
+        <div className="traffic-filters">
           <label className="sr-only" htmlFor="traffic-surface">Traffic source</label>
           <select id="traffic-surface" className="period-select" value={surface} onChange={(event) => { setLoading(true); setError(""); setPage(1); setSurface(event.target.value); }}>
             <option value="admin">Admin API</option><option value="patient">Patient API</option><option value="">All sources</option>
@@ -82,68 +83,138 @@ export function ApiTrafficPage() {
             <option value="">All statuses</option><option value="2xx">2xx success</option><option value="4xx">4xx client errors</option><option value="5xx">5xx server errors</option>
           </select>
         </div>
-        <button type="button" className="button-secondary inline-flex items-center gap-2" onClick={() => { setLoading(true); setError(""); setRefreshKey((value) => value + 1); }} disabled={loading}>
-          <RefreshCw size={15} aria-hidden="true" /> Refresh
-        </button>
+        <div className="traffic-stats">
+          <div className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700">
+            <Activity size={14} className="text-teal-600" aria-hidden="true" />
+            {loading ? "Loading traffic…" : error ? "Traffic count unavailable" : `${total.toLocaleString("en-IN")} requests in this window`}
+          </div>
+          <button type="button" className="button button-secondary button-small inline-flex items-center gap-1.5" onClick={() => { setLoading(true); setError(""); setRefreshKey((value) => value + 1); }} disabled={loading}>
+            <RefreshCw size={13} className={loading ? "animate-spin" : ""} aria-hidden="true" /> Refresh
+          </button>
+        </div>
       </div>
-      <div className="flex items-center gap-2 text-sm text-slate-600"><Activity size={16} aria-hidden="true" />{loading ? "Loading traffic…" : error ? "Traffic count unavailable" : `${total} requests in this window`}</div>
-      {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
-      {!loading && !error && items.length === 0 && <p className="rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-600">No API traffic found for these filters.</p>}
-      {!error && items.length > 0 && <div className="overflow-x-auto rounded-xl border border-slate-200">
-        <table className="w-full min-w-[760px] text-left text-sm">
-          <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="p-3">Time</th><th className="p-3">Source</th><th className="p-3">Request</th><th className="p-3">Status</th><th className="p-3">Worker time</th><th className="p-3">Cache policy</th><th className="p-3">Request ID</th></tr></thead>
-          <tbody>{items.map((item) => <tr key={item.id} className="border-t border-slate-100">
-            <td className="whitespace-nowrap p-3 text-slate-600">{new Date(item.created_at).toLocaleString()}</td>
-            <td className="whitespace-nowrap p-3 text-slate-600">{item.surface === "patient-api" ? "Patient" : "Admin"}</td>
-            <td className="p-3"><span className="mr-2 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-semibold">{item.method}</span><code className="break-all">{item.route}</code></td>
-            <td className="p-3"><span className={item.status >= 500 ? "font-semibold text-rose-700" : item.status >= 400 ? "font-semibold text-amber-700" : "font-semibold text-emerald-700"}>{item.status || "—"}</span></td>
-            <td className="whitespace-nowrap p-3">{Number(item.duration_ms).toFixed(1)} ms</td><td className="max-w-[180px] truncate p-3 text-slate-600">{item.cache_control || "—"}</td>
-            <td className="p-3"><code className="text-xs">{item.request_id || "—"}</code></td>
+      
+      {error && <p role="alert" className="m-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
+      {!loading && !error && items.length === 0 && <p className="m-4 rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-600">No API traffic found for these filters.</p>}
+      
+      {!error && items.length > 0 && <div className="api-traffic-table-wrap">
+        <table className="api-traffic-table">
+          <colgroup>
+            <col style={{ width: "17%" }} />
+            <col style={{ width: "9%" }} />
+            <col style={{ width: "31%" }} />
+            <col style={{ width: "9%" }} />
+            <col style={{ width: "10%" }} />
+            <col style={{ width: "10%" }} />
+            <col style={{ width: "14%" }} />
+          </colgroup>
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Source</th>
+              <th>Request</th>
+              <th>Status</th>
+              <th>Worker time</th>
+              <th>Cache policy</th>
+              <th>Request ID</th>
+            </tr>
+          </thead>
+          <tbody>{items.map((item) => <tr key={item.id}>
+            <td className="whitespace-nowrap font-mono text-slate-600">{new Date(item.created_at).toLocaleString()}</td>
+            <td className="whitespace-nowrap">
+              <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold ${item.surface === "patient-api" ? "bg-teal-50 text-teal-700 border border-teal-200/60" : "bg-blue-50 text-blue-700 border border-blue-200/60"}`}>
+                {item.surface === "patient-api" ? "Patient" : "Admin"}
+              </span>
+            </td>
+            <td>
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-bold text-slate-700">{item.method}</span>
+                <code className="text-xs truncate font-mono text-slate-800" title={item.route}>{item.route}</code>
+              </div>
+            </td>
+            <td>
+              <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-bold ${item.status >= 500 ? "bg-rose-50 text-rose-700 border border-rose-200" : item.status >= 400 ? "bg-amber-50 text-amber-700 border border-amber-200" : "bg-emerald-50 text-emerald-700 border border-emerald-200"}`}>
+                {item.status || "—"}
+              </span>
+            </td>
+            <td className="whitespace-nowrap font-mono text-slate-700">{Number(item.duration_ms).toFixed(1)} ms</td>
+            <td className="truncate font-mono text-slate-500" title={item.cache_control || "—"}>{item.cache_control || "—"}</td>
+            <td>
+              <code className="font-mono text-slate-500 truncate block text-[11px]" title={item.request_id || "—"}>{item.request_id || "—"}</code>
+            </td>
           </tr>)}</tbody>
         </table>
       </div>}
-      {!error && totalPages > 1 && <nav className="flex items-center justify-between gap-3" aria-label="API traffic pages">
-        <p className="text-sm text-slate-600">Page {page} of {totalPages}</p>
-        <div className="flex gap-2">
-          <button type="button" className="button button-secondary button-small" onClick={() => { setLoading(true); setPage((current) => Math.max(1, current - 1)); }} disabled={loading || page <= 1}>Previous</button>
-          <button type="button" className="button button-secondary button-small" onClick={() => { setLoading(true); setPage((current) => Math.min(totalPages, current + 1)); }} disabled={loading || page >= totalPages}>Next</button>
+      
+      {!error && totalPages > 1 && (
+        <div className="traffic-footer">
+          <span>Page {page} of {totalPages}</span>
+          <div className="flex gap-2">
+            <button type="button" className="button button-secondary button-small" onClick={() => { setLoading(true); setPage((current) => Math.max(1, current - 1)); }} disabled={loading || page <= 1}>Previous</button>
+            <button type="button" className="button button-secondary button-small" onClick={() => { setLoading(true); setPage((current) => Math.min(totalPages, current + 1)); }} disabled={loading || page >= totalPages}>Next</button>
+          </div>
         </div>
-      </nav>}
-      <p className="text-xs text-slate-500">History is retained for up to 30 days. Only route templates and response metadata are recorded.</p>
+      )}
+      
+      <div className="px-5 py-2.5 bg-slate-50/70 border-t border-slate-100 text-[11px] text-slate-500">
+        History is retained for up to 30 days. Only route templates and response metadata are recorded.
+      </div>
     </section>
-    <section className="card space-y-4" aria-label="This tab request diagnostics">
-      <div>
+    
+    <section className="card mt-6" aria-label="This tab request diagnostics">
+      <div className="p-5 pb-3 border-b border-slate-100">
         <h2 className="text-base font-semibold text-slate-900">This tab’s Admin requests</h2>
         <p className="mt-1 text-xs text-slate-500">In-memory diagnostics from this browser tab only. Query strings, request bodies, headers, and record identifiers are not captured. API Traffic display requests are excluded.</p>
       </div>
       {clientRequests.length === 0 ? (
-        <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">No Admin requests recorded in this tab yet.</p>
+        <p className="p-5 text-sm text-slate-500">No Admin requests recorded in this tab yet.</p>
       ) : (
         <>
-        <div className="overflow-x-auto rounded-xl border border-slate-200">
-          <table className="w-full min-w-[720px] text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="p-3">Screen</th><th className="p-3">Requests</th><th className="p-3">Errors</th><th className="p-3">Average time</th><th className="p-3">Cache outcomes</th></tr></thead>
-            <tbody>{screenSummary.map((summary) => <tr key={summary.view} className="border-t border-slate-100">
-              <td className="p-3 capitalize">{summary.view}</td><td className="p-3">{summary.count}</td><td className="p-3">{summary.errors}</td><td className="whitespace-nowrap p-3">{(summary.duration / summary.count).toFixed(1)} ms</td><td className="p-3 text-xs">{Object.entries(summary.cache).map(([outcome, count]) => `${outcome}: ${count}`).join(" · ")}</td>
+        <div className="api-traffic-table-wrap">
+          <table className="api-traffic-table">
+            <colgroup>
+              <col style={{ width: "22%" }} />
+              <col style={{ width: "14%" }} />
+              <col style={{ width: "12%" }} />
+              <col style={{ width: "18%" }} />
+              <col style={{ width: "34%" }} />
+            </colgroup>
+            <thead><tr><th>Screen</th><th>Requests</th><th>Errors</th><th>Average time</th><th>Cache outcomes</th></tr></thead>
+            <tbody>{screenSummary.map((summary) => <tr key={summary.view}>
+              <td className="capitalize font-medium text-slate-800">{summary.view}</td>
+              <td className="font-mono text-slate-700">{summary.count}</td>
+              <td className="font-mono"><span className={summary.errors > 0 ? "font-bold text-rose-600" : "text-slate-400"}>{summary.errors}</span></td>
+              <td className="whitespace-nowrap font-mono text-slate-700">{(summary.duration / summary.count).toFixed(1)} ms</td>
+              <td className="text-xs text-slate-600 font-mono">{Object.entries(summary.cache).map(([outcome, count]) => `${outcome}: ${count}`).join(" · ")}</td>
             </tr>)}</tbody>
           </table>
         </div>
-        <div className="overflow-x-auto rounded-xl border border-slate-200">
-          <table className="w-full min-w-[720px] text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="p-3">Screen</th><th className="p-3">Route template</th><th className="p-3">Method</th><th className="p-3">Status</th><th className="p-3">Client time</th><th className="p-3">Cache outcome</th></tr></thead>
-            <tbody>{clientRequests.slice(0, 30).map((request) => <tr key={request.id} className="border-t border-slate-100">
-              <td className="p-3 capitalize text-slate-700">{request.view}</td>
-              <td className="p-3"><code className="break-all text-xs">{request.route}</code></td>
-              <td className="p-3">{request.method}</td>
-              <td className="p-3">{request.status ?? "Network error"}</td>
-              <td className="whitespace-nowrap p-3">{request.duration_ms.toFixed(1)} ms</td>
-              <td className="p-3">{request.cache_outcome}</td>
+        <div className="api-traffic-table-wrap border-t border-slate-100">
+          <table className="api-traffic-table">
+            <colgroup>
+              <col style={{ width: "18%" }} />
+              <col style={{ width: "36%" }} />
+              <col style={{ width: "10%" }} />
+              <col style={{ width: "10%" }} />
+              <col style={{ width: "12%" }} />
+              <col style={{ width: "14%" }} />
+            </colgroup>
+            <thead><tr><th>Screen</th><th>Route template</th><th>Method</th><th>Status</th><th>Client time</th><th>Cache outcome</th></tr></thead>
+            <tbody>{clientRequests.slice(0, 30).map((request) => <tr key={request.id}>
+              <td className="capitalize text-slate-700 font-medium">{request.view}</td>
+              <td><code className="break-all text-xs font-mono text-slate-800">{request.route}</code></td>
+              <td><span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-bold text-slate-700">{request.method}</span></td>
+              <td className="font-mono text-xs">{request.status ?? "Network error"}</td>
+              <td className="whitespace-nowrap font-mono text-xs text-slate-700">{request.duration_ms.toFixed(1)} ms</td>
+              <td className="text-xs text-slate-600 font-mono">{request.cache_outcome}</td>
             </tr>)}</tbody>
           </table>
         </div>
         </>
       )}
-      <p className="text-xs text-slate-500">Keeping the latest 100 records in memory. Leaving this tab clears the diagnostics.</p>
+      <div className="px-5 py-2.5 bg-slate-50/70 border-t border-slate-100 text-[11px] text-slate-500">
+        Keeping the latest 100 records in memory. Leaving this tab clears the diagnostics.
+      </div>
     </section>
   </div>;
 }

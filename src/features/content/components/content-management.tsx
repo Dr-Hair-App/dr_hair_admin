@@ -25,6 +25,7 @@ import { prepareSmartImage } from "../../shared/lib/smart-image-upload";
 import { initialVideos } from "../lib/demo-data";
 import type {
   BannerContentItem,
+  BannerLayerLayout,
   ContentTab,
   ReviewContentItem,
   VideoContentItem,
@@ -33,18 +34,17 @@ import type { Status } from "../../shared/types";
 import type { AdminPermissionId } from "../../shared/types";
 import type { CouponRecord } from "../../commerce/types";
 import { destinationFromRoute } from "../lib/app-destinations";
+import { BannerPreviewEditor, createDefaultBannerLayers, normalizeBannerLayers } from "./banner-preview-editor";
 
 const appBannerRoutes = [
-  { path: "/", label: "Home" },
   { path: "/hair-test", label: "Hair assessment" },
-  { path: "/products", label: "Shop" },
+  { path: "/products", label: "Shop all products" },
   { path: "/videos", label: "Videos" },
   { path: "/reviews", label: "Patient stories" },
-  { path: "/notifications", label: "Notifications" },
-  { path: "/profile", label: "Profile" },
-  { path: "/orders", label: "Orders" },
   { path: "/clinic-appointment", label: "Clinic appointment" },
 ];
+
+type BannerProductOption = { id: string; name: string; status: string };
 
 type ContentApiResponse = {
   message?: string;
@@ -165,6 +165,16 @@ function mapSavedBanner(item: Record<string, unknown>): BannerContentItem {
     startsAt: typeof metadata.startsAt === "string" ? metadata.startsAt : undefined,
     endsAt: typeof metadata.endsAt === "string" ? metadata.endsAt : undefined,
     placement: metadata.bannerPlacement === "Home card" ? "Home card" : "Home hero",
+    backgroundColor: typeof metadata.backgroundColor === "string" ? metadata.backgroundColor : "#fff7ed",
+    contentAlignment: metadata.contentAlignment === "center" || metadata.contentAlignment === "right" ? metadata.contentAlignment : "left",
+    ctaPosition: ["below_text", "bottom_left", "bottom_center", "bottom_right", "custom"].includes(String(metadata.ctaPosition)) ? metadata.ctaPosition as BannerContentItem["ctaPosition"] : "below_text",
+    sortOrder: Number(item.sortOrder || 0),
+    heightPercent: typeof metadata.heightPercent === "number" && Number.isFinite(metadata.heightPercent) ? Math.max(18, Math.min(52, metadata.heightPercent)) : undefined,
+    richTextTitle: metadata.richTextTitle === true,
+    titleColor: typeof metadata.titleColor === "string" && /^#[0-9A-Fa-f]{6}$/.test(metadata.titleColor) ? metadata.titleColor : metadata.bannerPlacement === "Home card" ? "#ffffff" : "#19375e",
+    titleAccentText: typeof metadata.titleAccentText === "string" ? metadata.titleAccentText : "",
+    titleAccentColor: typeof metadata.titleAccentColor === "string" && /^#[0-9A-Fa-f]{6}$/.test(metadata.titleAccentColor) ? metadata.titleAccentColor : "#0b8980",
+    layers: normalizeBannerLayers(metadata.layers, metadata.bannerPlacement === "Home card" ? "Home card" : "Home hero"),
     status: mappedStatus,
     updated: item.updated_at ? new Date(String(item.updated_at)).toLocaleDateString("en-IN") : "Saved",
   };
@@ -198,10 +208,15 @@ export function ContentManagement({
   const [videoLoadError, setVideoLoadError] = useState("");
   const [reviews, setReviews] = useState<ReviewContentItem[]>([]);
   const [banners, setBanners] = useState<BannerContentItem[]>([]);
+  const [bannerProducts, setBannerProducts] = useState<BannerProductOption[]>([]);
+  const [bannerProductLoadError, setBannerProductLoadError] = useState("");
   const [managedContentLoading, setManagedContentLoading] = useState(scope === "home" && (canEdit || canPublish));
   const [managedContentError, setManagedContentError] = useState("");
   const [isRefreshingManagedContent, setIsRefreshingManagedContent] = useState(false);
-  const bannerRoutes = appBannerRoutes;
+  const bannerRoutes = useMemo(() => [
+    ...appBannerRoutes,
+    ...bannerProducts.map((product) => ({ path: `/products/${encodeURIComponent(product.id)}`, label: `Product · ${product.name}` })),
+  ], [bannerProducts]);
 
   const selectContentTab = (tab: ContentTab) => {
     setManagedContentError("");
@@ -323,6 +338,35 @@ export function ContentManagement({
     return () => controller.abort();
   }, [activeTab, canEdit, canPublish]);
 
+  useEffect(() => {
+    if (activeTab !== "banners" || (!canEdit && !canPublish)) return;
+    const controller = new AbortController();
+    fetch("/api/admin/products?limit=100&status=all", { cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
+        const result = await readContentApiResponse(response);
+        if (!response.ok) throw new Error(result.message || "Products could not be loaded.");
+        const rawItems = Array.isArray(result?.data?.items)
+          ? result.data.items
+          : Array.isArray(result?.data)
+            ? result.data as unknown as Record<string, unknown>[]
+            : [];
+        const activeItems = rawItems.flatMap((item) => {
+          const id = String(item.id || "").trim();
+          const status = String(item.status || "active").toLowerCase();
+          const name = String(item.name || "Untitled product").trim();
+          return id && status !== "archived" && status !== "draft" && destinationFromRoute(`/products/${encodeURIComponent(id)}`)
+            ? [{ id, name, status }]
+            : [];
+        });
+        setBannerProducts(activeItems);
+        setBannerProductLoadError("");
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) setBannerProductLoadError(error instanceof Error ? error.message : "Products could not be loaded.");
+      });
+    return () => controller.abort();
+  }, [activeTab, canEdit, canPublish]);
+
   const toggleReviewModerationStatus = async (review: ReviewContentItem) => {
     const nextStatus = review.status === "Published" ? "rejected" : "active";
     const numericId = parseInt(review.id.replace(/\D/g, ""), 10);
@@ -396,6 +440,17 @@ export function ContentManagement({
   const [formStartsAt, setFormStartsAt] = useState("");
   const [formEndsAt, setFormEndsAt] = useState("");
   const [formPlacement, setFormPlacement] = useState<"Home hero" | "Home card">("Home hero");
+  const [formBackgroundColor, setFormBackgroundColor] = useState("#fff7ed");
+  const [formContentAlignment, setFormContentAlignment] = useState<"left" | "center" | "right">("left");
+  const [formCtaPosition, setFormCtaPosition] = useState<"below_text" | "bottom_left" | "bottom_center" | "bottom_right" | "custom">("below_text");
+  const [formRichTextTitle, setFormRichTextTitle] = useState(false);
+  const [formTitleColor, setFormTitleColor] = useState("#19375e");
+  const [formTitleAccentText, setFormTitleAccentText] = useState("");
+  const [formTitleAccentColor, setFormTitleAccentColor] = useState("#0b8980");
+  const [formSortOrder, setFormSortOrder] = useState(0);
+  const [formBannerLayers, setFormBannerLayers] = useState(() => createDefaultBannerLayers("Home hero"));
+  const [formBannerHeightPercent, setFormBannerHeightPercent] = useState(34);
+  const [previewDevice, setPreviewDevice] = useState<"mobile" | "tablet">("mobile");
   const [reviewConsentConfirmed, setReviewConsentConfirmed] = useState(false);
 
   const showFormError = (field: string, controlId: string, message: string) => {
@@ -410,6 +465,50 @@ export function ContentManagement({
       delete next[field];
       return next;
     });
+  };
+
+  const applyCtaPosition = (position: "below_text" | "bottom_left" | "bottom_center" | "bottom_right") => {
+    const defaults = createDefaultBannerLayers(formPlacement).cta;
+    setFormCtaPosition(position);
+    setFormBannerLayers((current) => {
+      const cta = current.cta;
+      const bottom = 100 - cta.height - 5;
+      const x = position === "below_text"
+        ? defaults.x
+        : position === "bottom_center"
+          ? (100 - cta.width) / 2
+          : position === "bottom_right"
+            ? 100 - cta.width - 6
+            : 6;
+      const y = position === "below_text" ? defaults.y : bottom;
+      return { ...current, cta: { ...cta, x: Math.max(0, Math.min(100 - cta.width, x)), y: Math.max(0, Math.min(100 - cta.height, y)) } };
+    });
+  };
+
+  const handleBannerLayersChange = (next: BannerLayerLayout) => {
+    const previousCta = formBannerLayers.cta;
+    const nextCta = next.cta;
+    const ctaGeometryChanged = ["x", "y", "width", "height"].some((key) =>
+      previousCta[key as keyof typeof previousCta] !== nextCta[key as keyof typeof nextCta],
+    );
+    setFormBannerLayers(next);
+    if (!ctaGeometryChanged) return;
+    const defaults = createDefaultBannerLayers(formPlacement).cta;
+    const bottomY = 100 - nextCta.height - 5;
+    const candidates = [
+      ["below_text", defaults.x, defaults.y],
+      ["bottom_left", 6, bottomY],
+      ["bottom_center", (100 - nextCta.width) / 2, bottomY],
+      ["bottom_right", 100 - nextCta.width - 6, bottomY],
+    ] as const;
+    const match = candidates.find(([, x, y]) => Math.abs(nextCta.x - x) < 1.25 && Math.abs(nextCta.y - y) < 1.25);
+    setFormCtaPosition(match?.[0] ?? "custom");
+  };
+
+  const resetBannerLayout = () => {
+    setFormBannerLayers(createDefaultBannerLayers(formPlacement));
+    setFormBannerHeightPercent(formPlacement === "Home card" ? 26 : 34);
+    setFormCtaPosition("below_text");
   };
 
   const clearPendingImageUpload = () => {
@@ -572,6 +671,17 @@ export function ContentManagement({
     setFormStartsAt("");
     setFormEndsAt("");
     setFormPlacement("Home hero");
+    setFormBackgroundColor("#fff7ed");
+    setFormContentAlignment("left");
+    setFormCtaPosition("below_text");
+    setFormRichTextTitle(false);
+    setFormTitleColor("#19375e");
+    setFormTitleAccentText("");
+    setFormTitleAccentColor("#0b8980");
+    setFormSortOrder(0);
+    setFormBannerLayers(createDefaultBannerLayers("Home hero"));
+    setFormBannerHeightPercent(34);
+    setPreviewDevice("mobile");
     setReviewConsentConfirmed(false);
     setIsCreateModalOpen(true);
   };
@@ -613,11 +723,22 @@ export function ContentManagement({
       setFormMediaAssets(b.mediaAssets);
       setFormSecondaryText(b.subtitle);
       setFormDetailTag(b.ctaText);
-      setFormTargetRoute(b.targetRoute);
+      setFormTargetRoute(destinationFromRoute(b.targetRoute) ? b.targetRoute : "/hair-test");
       setFormOfferCode(b.featuredOfferCode ?? "");
       setFormStartsAt(b.startsAt ?? "");
       setFormEndsAt(b.endsAt ?? "");
       setFormPlacement(b.placement ?? "Home hero");
+      setFormBackgroundColor(b.backgroundColor ?? "#fff7ed");
+      setFormContentAlignment(b.contentAlignment ?? "left");
+      setFormCtaPosition(b.ctaPosition ?? "below_text");
+      setFormRichTextTitle(b.richTextTitle ?? false);
+      setFormTitleColor(b.titleColor ?? (b.placement === "Home card" ? "#ffffff" : "#19375e"));
+      setFormTitleAccentText(b.titleAccentText ?? "");
+      setFormTitleAccentColor(b.titleAccentColor ?? "#0b8980");
+      setFormSortOrder(b.sortOrder ?? 0);
+      setFormBannerLayers(b.layers ?? createDefaultBannerLayers(b.placement ?? "Home hero"));
+      setFormBannerHeightPercent(b.heightPercent ?? (b.placement === "Home card" ? 26 : 34));
+      setPreviewDevice("mobile");
     }
 
     setIsCreateModalOpen(true);
@@ -667,6 +788,18 @@ export function ContentManagement({
       }
       if (formStartsAt && formEndsAt && formEndsAt < formStartsAt) {
         showFormError("date", "banner-ends-at", "The banner end date must be after its start date.");
+        return;
+      }
+      if (!/^#[0-9A-Fa-f]{6}$/.test(formBackgroundColor)) {
+        showFormError("background", "banner-background-color-text", "Enter a valid 6-digit hex color.");
+        return;
+      }
+      if (!/^#[0-9A-Fa-f]{6}$/.test(formTitleColor) || !/^#[0-9A-Fa-f]{6}$/.test(formTitleAccentColor)) {
+        onToast("Choose valid title colors before saving.");
+        return;
+      }
+      if (formRichTextTitle && formTitleAccentText.trim() && !formTitle.includes(formTitleAccentText.trim())) {
+        showFormError("title-accent", "banner-title-accent-text", "Highlight text must appear in the banner heading.");
         return;
       }
       if (formOfferCode && !availableOffers.some((offer) => offer.code === formOfferCode && offer.status === "Active")) {
@@ -842,7 +975,7 @@ export function ContentManagement({
           imageUrl: defaultImage,
           actionUrl: formTargetRoute.trim(),
           placement: "home",
-          sortOrder: 0,
+          sortOrder: formSortOrder,
           status,
           metadata: {
             category: formCategory.trim(),
@@ -851,7 +984,16 @@ export function ContentManagement({
             featuredOfferCode: formOfferCode || "",
             startsAt: formStartsAt,
             endsAt: formEndsAt,
+            backgroundColor: formBackgroundColor,
+            contentAlignment: formContentAlignment,
+            ctaPosition: formCtaPosition,
+            richTextTitle: formRichTextTitle,
+            titleColor: formTitleColor,
+            titleAccentText: formTitleAccentText.trim(),
+            titleAccentColor: formTitleAccentColor,
+            heightPercent: formBannerHeightPercent,
             mediaAssets: formMediaAssets || null,
+            layers: formBannerLayers,
           },
         };
         let savedBanner: Record<string, unknown>;
@@ -1670,7 +1812,13 @@ export function ContentManagement({
       {/* ============================================================== */}
       {isCreateModalOpen && (
         <Modal
-          title={
+          className={activeTab === "banners" ? "banner-builder-modal" : ""}
+          title={activeTab === "banners" ? (
+            <div className="banner-builder-heading">
+              <div><p className="banner-builder-breadcrumb">App Management <span>/</span> Home screen</p><h2>{editingItemId ? "Edit home banner" : "Home Banner Builder"}</h2><p>Design the banner and preview it at app screen sizes.</p></div>
+              <div className="banner-builder-header-actions"><span className={`banner-builder-status banner-builder-status--${formStatus.toLowerCase()}`}>{formStatus}</span><button type="button" className="button button-secondary button-small" onClick={() => document.getElementById("banner-live-preview")?.scrollIntoView({ behavior: "smooth", block: "center" })}><Eye size={14} />Preview</button></div>
+            </div>
+          ) :
             editingItemId
               ? `Edit ${activeTab === "videos" ? "YouTube Video" : activeTab === "reviews" ? "Patient Review" : "Banner"}`
               : activeTab === "videos"
@@ -1679,7 +1827,7 @@ export function ContentManagement({
               ? "Add Patient Story"
               : "Create Banner"
           }
-          description={
+          description={activeTab === "banners" ? undefined :
             activeTab === "videos"
               ? "Provide a YouTube video or Shorts link, configure category, and publish directly to the mobile app library."
               : "Upload media, configure category, and publish directly to the mobile app library."
@@ -1689,7 +1837,8 @@ export function ContentManagement({
           onClose={() => setIsCreateModalOpen(false)}
           onSubmit={handleSaveContent}
         >
-          <div className="space-y-3.5 text-xs">
+          <div className={activeTab === "banners" ? "banner-builder-layout" : "space-y-3.5 text-xs"}>
+          <div className={activeTab === "banners" ? "banner-builder-fields" : "space-y-3.5 text-xs"}>
             {/* Title / Name */}
             <div>
               <label htmlFor="content-title" className="block text-slate-600 font-medium mb-1">
@@ -1876,7 +2025,7 @@ export function ContentManagement({
                 >
                   <UploadCloud size={20} className="text-teal-600" />
                   <span className="text-xs font-semibold text-slate-700">{isUploadingFormMedia ? "Preparing image…" : canUploadMedia ? "Select image to save with content" : "App media upload permission required"}</span>
-                  <span className="text-[10px] text-slate-400">JPG, PNG, WebP, AVIF, HEIC, HEIF or GIF · 25 MiB max</span>
+                  <span className="text-[10px] text-slate-400">JPG, PNG, WebP, AVIF, HEIC, HEIF or GIF · 25 MiB max. Drag layers in the live preview to position them.</span>
                 </label>
               </div>
               {formErrors.media && <p id="content-media-error" className="text-[11px] text-rose-700" role="alert">{formErrors.media}</p>}
@@ -1988,19 +2137,26 @@ export function ContentManagement({
                     />
                   </div>
                   <div>
-                    <label htmlFor="banner-target-route" className="block text-slate-600 font-medium mb-1">Target App Route</label>
+                    <label htmlFor="banner-target-route" className="block text-slate-600 font-medium mb-1">CTA destination</label>
                     <select id="banner-target-route" aria-invalid={Boolean(formErrors.route)} aria-describedby={formErrors.route ? "banner-route-error" : undefined} className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white" value={formTargetRoute} onChange={(e) => { setFormTargetRoute(e.target.value); clearFormError("route"); }}>
-                      {formTargetRoute === "/shop" && <option value="/shop">Old destination /shop · choose a new route</option>}
                       {bannerRoutes.map((route) => <option key={route.path} value={route.path}>{route.label} · {route.path}</option>)}
                     </select>
+                    {bannerProductLoadError && <p className="mt-1 text-[11px] text-amber-700">Product links are unavailable right now. You can still link to the shop or assessment.</p>}
                     {formErrors.route && <p id="banner-route-error" className="mt-1 text-[11px] text-rose-700" role="alert">{formErrors.route}</p>}
                   </div>
                 </div>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  <div>
-                    <label htmlFor="banner-placement" className="block text-slate-600 font-medium mb-1">Placement</label>
-                    <select id="banner-placement" className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white" value={formPlacement} onChange={(e) => setFormPlacement(e.target.value as "Home hero" | "Home card")}><option>Home hero</option><option>Home card</option></select>
+                <div className="space-y-2">
+                  <p className="mb-1 block text-slate-600 font-medium">Banner layout</p>
+                  <div className="grid grid-cols-2 gap-2" role="group" aria-label="Banner layout">
+                    <button type="button" data-testid="banner-layout-hero" aria-pressed={formPlacement === "Home hero"} onClick={() => { setFormPlacement("Home hero"); setFormBannerLayers(createDefaultBannerLayers("Home hero")); setFormBannerHeightPercent(34); setFormCtaPosition("below_text"); setFormTitleColor("#19375e"); }} className={`banner-layout-choice${formPlacement === "Home hero" ? " is-selected" : ""}`}>
+                      <span className="banner-layout-thumb banner-layout-thumb--hero"><i /><b /></span><span><strong>Hero banner</strong><small>Top of home screen</small></span>
+                    </button>
+                    <button type="button" data-testid="banner-layout-card" aria-pressed={formPlacement === "Home card"} onClick={() => { setFormPlacement("Home card"); setFormBannerLayers(createDefaultBannerLayers("Home card")); setFormBannerHeightPercent(26); setFormCtaPosition("below_text"); setFormTitleColor("#ffffff"); }} className={`banner-layout-choice${formPlacement === "Home card" ? " is-selected" : ""}`}>
+                      <span className="banner-layout-thumb banner-layout-thumb--card"><i /><b /></span><span><strong>Standard banner</strong><small>Compact home card</small></span>
+                    </button>
                   </div>
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <label htmlFor="banner-starts-at" className="block text-slate-600 font-medium mb-1">Show from</label>
                     <input id="banner-starts-at" type="date" className="w-full border border-slate-300 rounded-lg p-2 text-xs" value={formStartsAt} onChange={(e) => setFormStartsAt(e.target.value)} />
@@ -2011,6 +2167,51 @@ export function ContentManagement({
                     {formErrors.date && <p id="banner-date-error" className="mt-1 text-[11px] text-rose-700" role="alert">{formErrors.date}</p>}
                   </div>
                 </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <label className="block text-slate-600 font-medium">Banner order
+                    <input aria-label="Banner display order" type="number" min={0} max={10000} value={formSortOrder} onChange={(event) => setFormSortOrder(Math.max(0, Math.min(10000, Number(event.target.value) || 0)))} className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs" />
+                  </label>
+                  <label className="block text-slate-600 font-medium">CTA button position
+                    <select value={formCtaPosition} onChange={(event) => { if (event.target.value !== "custom") applyCtaPosition(event.target.value as Exclude<typeof formCtaPosition, "custom">); }} className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs">
+                      <option value="below_text">Below banner text</option><option value="bottom_left">Bottom left</option><option value="bottom_center">Bottom center</option><option value="bottom_right">Bottom right</option>{formCtaPosition === "custom" && <option value="custom" disabled>Custom position</option>}
+                    </select>
+                  </label>
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <p className="mb-1.5 font-medium text-slate-600">Content alignment</p>
+                    <div className="grid grid-cols-3 overflow-hidden rounded-lg border border-slate-300 bg-white" role="group" aria-label="Banner content alignment">
+                      {(["left", "center", "right"] as const).map((alignment) => <button key={alignment} type="button" aria-pressed={formContentAlignment === alignment} onClick={() => setFormContentAlignment(alignment)} className={`px-2 py-2 text-xs capitalize ${formContentAlignment === alignment ? "bg-teal-700 font-semibold text-white" : "text-slate-600 hover:bg-slate-50"}`}>{alignment}</button>)}
+                    </div>
+                  </div>
+                  <label className="block text-slate-600 font-medium">Background color
+                    <span className="mt-1.5 flex h-[34px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-2">
+                      <input aria-label="Banner background color" type="color" value={formBackgroundColor} onChange={(event) => setFormBackgroundColor(event.target.value)} className="h-7 w-9 cursor-pointer border-0 bg-transparent p-0" />
+                      <input id="banner-background-color-text" aria-label="Banner background color hex" type="text" pattern="^#[0-9A-Fa-f]{6}$" maxLength={7} value={formBackgroundColor} onChange={(event) => { const value = event.target.value; if (/^#[0-9A-Fa-f]{0,6}$/.test(value)) setFormBackgroundColor(value); }} className="min-w-0 flex-1 border-0 p-0 text-xs uppercase outline-none" />
+                    </span>
+                    {formErrors.background && <span className="mt-1 block text-[11px] text-rose-700" role="alert">{formErrors.background}</span>}
+                  </label>
+                </div>
+                <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 sm:grid-cols-2">
+                  <div>
+                    <span className="block text-slate-600 font-medium">Title format</span>
+                    <button type="button" aria-pressed={formRichTextTitle} onClick={() => setFormRichTextTitle((current) => !current)} className={`mt-1.5 w-full rounded-lg border px-3 py-2 text-left text-xs font-semibold ${formRichTextTitle ? "border-teal-600 bg-teal-50 text-teal-800" : "border-slate-300 bg-white text-slate-600"}`}>
+                      {formRichTextTitle ? "Rich text title enabled" : "Plain title · click to enable rich text"}
+                    </button>
+                  </div>
+                  <label className="block text-slate-600 font-medium">Title color
+                    <span className="mt-1.5 flex h-[36px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-2"><input aria-label="Title color" type="color" value={formTitleColor} onChange={(event) => setFormTitleColor(event.target.value)} className="h-7 w-9 cursor-pointer border-0 bg-transparent p-0" /><span className="text-xs font-normal uppercase text-slate-500">{formTitleColor}</span></span>
+                  </label>
+                  {formRichTextTitle && <>
+                    <label className="block text-slate-600 font-medium">Highlight phrase
+                      <input id="banner-title-accent-text" aria-invalid={Boolean(formErrors["title-accent"])} aria-describedby={formErrors["title-accent"] ? "banner-title-accent-error" : undefined} value={formTitleAccentText} onChange={(event) => { setFormTitleAccentText(event.target.value); clearFormError("title-accent"); }} placeholder="Select a phrase already in the title" className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs" />
+                      {formErrors["title-accent"] && <span id="banner-title-accent-error" className="mt-1 block text-[11px] text-rose-700" role="alert">{formErrors["title-accent"]}</span>}
+                    </label>
+                    <label className="block text-slate-600 font-medium">Highlight color
+                      <span className="mt-1.5 flex h-[36px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-2"><input aria-label="Title highlight color" type="color" value={formTitleAccentColor} onChange={(event) => setFormTitleAccentColor(event.target.value)} className="h-7 w-9 cursor-pointer border-0 bg-transparent p-0" /><span className="text-xs font-normal uppercase text-slate-500">{formTitleAccentColor}</span></span>
+                    </label>
+                  </>}
+                </div>
                 <div>
                   <label htmlFor="banner-coupon-code" className="block text-slate-600 font-medium mb-1">Feature an existing coupon <span className="font-normal text-slate-400">(create and edit coupons in Commerce)</span></label>
                   <select id="banner-coupon-code" className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white" value={formOfferCode} onChange={(e) => setFormOfferCode(e.target.value)}>
@@ -2020,6 +2221,28 @@ export function ContentManagement({
                 </div>
               </div>
             )}
+          </div>
+          {activeTab === "banners" && <BannerPreviewEditor
+            placement={formPlacement}
+            layers={formBannerLayers}
+            onLayersChange={handleBannerLayersChange}
+            onResetLayout={resetBannerLayout}
+            title={formTitle}
+            subtitle={formSecondaryText}
+            badge={formCategory}
+            cta={formDetailTag}
+            richTextTitle={formRichTextTitle}
+            titleColor={formTitleColor}
+            titleAccentText={formTitleAccentText}
+            titleAccentColor={formTitleAccentColor}
+            backgroundColor={formBackgroundColor}
+            heightPercent={formBannerHeightPercent}
+            onHeightPercentChange={setFormBannerHeightPercent}
+            contentAlignment={formContentAlignment}
+            imageUrl={formMediaUrl}
+            previewDevice={previewDevice}
+            onPreviewDeviceChange={setPreviewDevice}
+          />}
           </div>
         </Modal>
       )}

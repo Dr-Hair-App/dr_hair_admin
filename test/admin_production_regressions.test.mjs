@@ -96,6 +96,27 @@ describe("Admin production regression guards", () => {
     assert.match(content, /requestAnimationFrame\(\(\) => document\.getElementById\(controlId\)\?\.focus\(\)\)/);
   });
 
+  it("opens banners in a full-screen responsive builder with a live preview and persisted layout controls", async () => {
+    const content = await read("../src/features/content/components/content-management.tsx");
+    const preview = await read("../src/features/content/components/banner-preview-editor.tsx");
+    const styles = await read("../src/app/globals.css");
+    assert.match(content, /activeTab === "banners" \? "banner-builder-modal"/);
+    assert.match(content, /<BannerPreviewEditor/);
+    assert.match(content, /heightPercent: formBannerHeightPercent/);
+    assert.match(content, /sortOrder: formSortOrder/);
+    assert.match(content, /backgroundColor: formBackgroundColor/);
+    assert.match(content, /contentAlignment: formContentAlignment/);
+    assert.match(content, /ctaPosition: formCtaPosition/);
+    assert.match(preview, /id="banner-live-preview"/);
+    assert.match(preview, /onPreviewDeviceChange\("mobile"\)/);
+    assert.match(preview, /onPreviewDeviceChange\("tablet"\)/);
+    assert.match(preview, /onPointerMove=\{updateGesture\}/);
+    assert.match(preview, /heightPercent: number/);
+    assert.match(preview, /-100/);
+    assert.match(styles, /\.banner-builder-layout\s*\{[^}]*grid-template-columns/);
+    assert.match(styles, /@media \(max-width: 900px\)[\s\S]*?\.banner-builder-layout/);
+  });
+
   it("derives report patient names without synchronously resetting records in an effect", async () => {
     const page = await read("../src/features/operations/components/hair-tests-page.tsx");
     assert.match(page, /const recordsWithPatientNames = useMemo/);

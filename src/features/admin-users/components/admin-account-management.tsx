@@ -740,11 +740,11 @@ export function AdminAccountManagement() {
                         {account.active ? "Active" : "Suspended"}
                       </span>
                     </td>
-                    <td className="text-right">
+                    <td className="text-right whitespace-nowrap">
                       {isSuper ? (
                         <span className="text-[11px] text-slate-400 italic">Master Account</span>
                       ) : (
-                        <div className="flex items-center justify-end gap-1.5">
+                        <div className="flex items-center justify-end gap-1.5 flex-nowrap">
                           {/* Edit Access */}
                           <button
                             type="button"

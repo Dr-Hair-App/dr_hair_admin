@@ -22,7 +22,7 @@ after(async () => {
   await browser?.close();
 });
 
-async function newAdminPage(pageName, { failNotificationHistoryOnce = false, failAudienceCountOnce = false, failBillingLoadOnce = false, adminRole = "super_admin", adminPermissions = [] } = {}) {
+async function newAdminPage(pageName, { failNotificationHistoryOnce = false, failAudienceCountOnce = false, failBillingLoadOnce = false, adminRole = "super_admin", adminPermissions = [], authenticated = true, productFixture = [] } = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await context.newPage();
   const pageErrors = [];
@@ -32,6 +32,7 @@ async function newAdminPage(pageName, { failNotificationHistoryOnce = false, fai
   let notificationHistoryReads = 0;
   let audienceCountReads = 0;
   let billingReads = 0;
+  let loginPayload;
   page.on("pageerror", (error) => pageErrors.push(error.message));
   page.on("request", (request) => {
     const url = new URL(request.url());
@@ -44,9 +45,15 @@ async function newAdminPage(pageName, { failNotificationHistoryOnce = false, fai
     let body = { status: "success", data: { items: [] } };
 
     if (url.pathname === "/api/auth/session") {
+      status = authenticated ? 200 : 401;
+      body = authenticated
+        ? { authenticated: true, admin: { email: "qa@example.test", name: "QA", role: adminRole, permissions: adminPermissions } }
+        : { authenticated: false };
+    } else if (url.pathname === "/api/auth/login") {
+      loginPayload = JSON.parse(route.request().postData() || "{}");
       body = {
         authenticated: true,
-        admin: { email: "qa@example.test", name: "QA", role: adminRole, permissions: adminPermissions },
+        admin: { id: "qa-admin", email: "qa@example.test", name: "QA", role: "super_admin" },
       };
     } else if (url.pathname === "/api/admin/features") {
       body = {
@@ -73,7 +80,7 @@ async function newAdminPage(pageName, { failNotificationHistoryOnce = false, fai
         body = { status: "success", data: { items: [] } };
       }
     } else if (url.pathname === "/api/admin/products") {
-      body = { status: "success", data: { items: [] } };
+      body = { status: "success", data: { items: productFixture } };
     } else if (url.pathname === "/api/admin/coupons") {
       body = { status: "success", data: { coupons: [], items: [] } };
     } else if (url.pathname === "/api/admin/dashboard/summary") {
@@ -86,6 +93,23 @@ async function newAdminPage(pageName, { failNotificationHistoryOnce = false, fai
       } else {
         body = { status: "success", data: { configured: false, consultation_fee: null, pay_at_clinic_enabled: true, online_pay_enabled: true } };
       }
+    } else if (url.pathname === "/api/admin/appointments") {
+      body = {
+        status: "success",
+        data: {
+          items: [{
+            id: "APT-QA-01",
+            userId: "qa-patient-1",
+            customer: "Synthetic QA Patient",
+            service: "Consultation",
+            starts_at: new Date().toISOString(),
+            status: "Confirmed",
+            opdStatus: "Confirmed",
+            payment_status: "Pending",
+            source: "App",
+          }],
+        },
+      };
     } else if (url.pathname === "/api/admin/api-traffic") {
       const secondPage = url.searchParams.get("page") === "2";
       const statusFilter = url.searchParams.get("statusClass");
@@ -151,10 +175,157 @@ async function newAdminPage(pageName, { failNotificationHistoryOnce = false, fai
   });
 
   await page.goto(`${BASE_URL}${pageName}`, { waitUntil: "domcontentloaded", timeout: 15000 });
-  return { context, page, pageErrors, apiRequests };
+  return { context, page, pageErrors, apiRequests, getLoginPayload: () => loginPayload };
 }
 
 describe("Admin audit UI regressions (mocked API only)", () => {
+  it("previews hero and standard banners and supports editable, ordered layers", async (t) => {
+    if (!browser) return t.skip("Browser could not start.");
+    const { context, page, pageErrors } = await newAdminPage("/content", { productFixture: [
+      { id: "prd-hero-01", name: "Hair Growth Kit", status: "active" },
+      { id: "prd-archived-02", name: "Archived Serum", status: "archived" },
+    ] });
+    try {
+      await page.getByRole("tab", { name: "Home screen" }).click();
+      await page.getByRole("button", { name: "Create banner" }).click();
+      await page.getByRole("heading", { name: "Home Banner Builder" }).waitFor({ state: "visible" });
+      const routeSelect = page.getByLabel("CTA destination");
+      await routeSelect.selectOption("/products/prd-hero-01");
+      assert.equal(await routeSelect.evaluate((select) => select.value), "/products/prd-hero-01");
+      const routeValues = await routeSelect.locator("option").evaluateAll((options) => options.map((option) => option.value));
+      assert.ok(!routeValues.some((route) => ["/", "/notifications", "/profile", "/orders"].includes(route)), "banner CTA options should omit unrelated destinations");
+      assert.ok(!routeValues.includes("/products/prd-archived-02"), "archived products should not be selectable");
+      await routeSelect.selectOption("/hair-test");
+
+      const heroOption = page.getByTestId("banner-layout-hero");
+      const cardOption = page.getByTestId("banner-layout-card");
+      assert.equal(await heroOption.getAttribute("aria-pressed"), "true");
+      assert.equal(await page.getByTestId("banner-layer-badge").innerText(), "Personal Care");
+      assert.match(await page.getByTestId("banner-layer-title").innerText(), /Your hair care journey starts right here/);
+
+      await cardOption.click();
+      assert.equal(await cardOption.getAttribute("aria-pressed"), "true");
+      assert.match(await page.getByTestId("banner-canvas").getAttribute("class") || "", /banner-device-art--card/);
+      assert.equal(await page.getByLabel("Image fit").evaluate((select) => select.value), "cover");
+      const bannerHeight = page.getByRole("slider", { name: "Banner height" });
+      assert.equal(await bannerHeight.getAttribute("value"), "26");
+      await bannerHeight.press("ArrowRight");
+      assert.equal(await bannerHeight.getAttribute("value"), "27");
+      const bannerHeightValue = page.getByLabel("Banner height value");
+      await bannerHeightValue.fill("40");
+      await bannerHeightValue.press("Enter");
+      assert.equal(await bannerHeight.getAttribute("value"), "40");
+
+      await page.getByRole("button", { name: "Banner image", exact: true }).click();
+      await page.getByTestId("banner-canvas").scrollIntoViewIfNeeded();
+      const canvasBox = await page.getByTestId("banner-canvas").boundingBox();
+      assert.ok(canvasBox, "banner canvas should have a visible preview box");
+      const imageLeftBeforeDrag = Number(await page.getByLabel("Layer left position").getAttribute("value"));
+      await page.mouse.move(canvasBox.x + canvasBox.width * 0.92, canvasBox.y + canvasBox.height * 0.05);
+      await page.mouse.down();
+      await page.mouse.move(canvasBox.x + canvasBox.width * 0.92 + 16, canvasBox.y + canvasBox.height * 0.05 + 8, { steps: 3 });
+      await page.mouse.up();
+      const imageLeftAfterDrag = Number(await page.getByLabel("Layer left position").getAttribute("value"));
+      assert.ok(imageLeftAfterDrag > imageLeftBeforeDrag, `dragging the selected image should update its position (was ${imageLeftBeforeDrag}, now ${imageLeftAfterDrag})`);
+      const imageLeftValue = page.getByLabel("Layer left value");
+      await imageLeftValue.fill("-42");
+      await imageLeftValue.press("Enter");
+      assert.equal(await page.getByLabel("Layer left position").getAttribute("value"), "-42", "negative image offsets should be directly editable");
+
+      const resizeHandle = page.getByRole("button", { name: "Resize Banner image" });
+      await resizeHandle.scrollIntoViewIfNeeded();
+      const resizeHandleBox = await resizeHandle.boundingBox();
+      assert.ok(resizeHandleBox, "selected image should show a resize handle");
+      const imageWidth = page.getByRole("slider", { name: "Layer width" });
+      const imageWidthBeforeResize = Number(await imageWidth.getAttribute("value"));
+      await page.mouse.move(resizeHandleBox.x + resizeHandleBox.width / 2, resizeHandleBox.y + resizeHandleBox.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(resizeHandleBox.x + resizeHandleBox.width / 2 + 18, resizeHandleBox.y + resizeHandleBox.height / 2 + 12);
+      await page.mouse.up();
+      assert.ok(Number(await imageWidth.getAttribute("value")) > imageWidthBeforeResize, "dragging the corner should resize the image");
+
+      await page.getByRole("button", { name: "Hide Banner image" }).click();
+      assert.equal(await page.getByTestId("banner-layer-image").count(), 0);
+      await page.getByRole("button", { name: "Show Banner image" }).click();
+      await page.getByTestId("banner-layer-image").waitFor({ state: "visible" });
+
+      await page.getByTestId("banner-layer-title").click();
+      await page.getByRole("button", { name: "Resize Heading" }).waitFor({ state: "visible" });
+      assert.equal(await page.locator(".banner-layer-row.is-active .banner-layer-select span").innerText(), "Heading");
+      const leftPosition = page.getByLabel("Layer left position");
+      const before = Number(await leftPosition.getAttribute("value"));
+      await leftPosition.press("ArrowRight");
+      assert.equal(Number(await leftPosition.getAttribute("value")), before + 1);
+      await page.getByRole("button", { name: "Bring Heading forward" }).click();
+
+      await page.getByRole("button", { name: "Banner image", exact: true }).click();
+      const imageLeft = page.getByLabel("Layer left position");
+      await imageLeft.press("Home");
+      assert.equal(await imageLeft.getAttribute("value"), "-100");
+
+      await page.locator("#content-title").fill("Your new hair care journey");
+      await page.getByRole("button", { name: /Plain title/ }).click();
+      await page.getByLabel("Highlight phrase").fill("hair care");
+      assert.equal(await page.getByTestId("banner-layer-title").locator("span").innerText(), "hair care");
+
+      await page.setViewportSize({ width: 390, height: 844 });
+      const mobileLayout = await page.evaluate(() => ({ width: document.documentElement.scrollWidth, viewport: window.innerWidth }));
+      assert.ok(mobileLayout.width <= mobileLayout.viewport, `mobile banner builder should not scroll horizontally (${mobileLayout.width}px > ${mobileLayout.viewport}px)`);
+      await page.setViewportSize({ width: 1280, height: 800 });
+      const previewFrame = await page.locator(".banner-device-frame").boundingBox();
+      const layerPanel = await page.locator(".banner-layer-panel").boundingBox();
+      assert.ok(previewFrame && layerPanel && layerPanel.x > previewFrame.x + previewFrame.width, "desktop layer controls should sit beside the preview on its right");
+
+      await heroOption.click();
+      assert.equal(await heroOption.getAttribute("aria-pressed"), "true");
+      assert.equal(await page.getByRole("slider", { name: "Banner height" }).getAttribute("value"), "34");
+      assert.match(await page.getByTestId("banner-canvas").getAttribute("class") || "", /banner-device-art--hero/);
+      assert.deepEqual(pageErrors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("trims surrounding spaces from admin ID and password before login", async (t) => {
+    if (!browser) return t.skip("Browser could not start.");
+    const { context, page, pageErrors, getLoginPayload } = await newAdminPage("/", { authenticated: false });
+    try {
+      const loginId = page.getByLabel("Email or admin ID");
+      const password = page.getByLabel("Password", { exact: true });
+      await loginId.fill("  qa@example.test  ");
+      await password.fill("  valid-secret  ");
+      assert.equal(await loginId.evaluate((input) => input.value), "qa@example.test");
+      assert.equal(await password.evaluate((input) => input.value), "valid-secret");
+      await page.getByRole("button", { name: "Sign in to workspace" }).click();
+      await page.getByText("Welcome, QA.", { exact: true }).waitFor({ state: "visible" });
+      assert.deepEqual(getLoginPayload(), { email: "qa@example.test", password: "valid-secret" });
+      assert.deepEqual(pageErrors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("opens appointment and linked patient details from the dashboard card", async (t) => {
+    if (!browser) return t.skip("Browser could not start.");
+    const { context, page, pageErrors } = await newAdminPage("/");
+    try {
+      const appointment = page.getByRole("button", {
+        name: "Open appointment details for Synthetic QA Patient",
+      });
+      await appointment.waitFor({ state: "visible" });
+      await appointment.click();
+
+      const details = page.getByRole("dialog", { name: "Synthetic QA Patient" });
+      await details.waitFor({ state: "visible" });
+      await details.getByText("Synthetic QA Patient", { exact: true }).waitFor({ state: "visible" });
+      await details.getByRole("button", { name: "Open patient profile" }).click();
+      await page.waitForURL("**/patients/DHP-QA-01");
+      assert.deepEqual(pageErrors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
   it("explains a session-check outage instead of silently treating it as signed out", async (t) => {
     if (!browser) return t.skip("Browser could not start.");
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });

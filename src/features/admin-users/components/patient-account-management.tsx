@@ -324,7 +324,7 @@ export function PatientAccountManagement({
             </div>
           </div>
 
-          <AdminTabBar activeKey={selectedSegment} className="patient-segment-tabs admin-tab-bar--wide" label="Patient segments">
+          <AdminTabBar activeKey={selectedSegment} className="patient-segment-tabs" label="Patient segments">
             {patientSegments.map((segment) => {
               const isSelected = selectedSegment === segment.id;
               const summary = segmentSummary?.[segment.id];
@@ -336,7 +336,7 @@ export function PatientAccountManagement({
                 aria-controls="patient-segment-panel"
                 aria-selected={isSelected}
                 onClick={() => switchSegment(segment.id)}
-                className="admin-tab--grow patient-segment-tab"
+                className="patient-segment-tab"
                 badge={summary ? summary.total.toLocaleString("en-IN") : "—"}
               />;
             })}
@@ -366,14 +366,21 @@ export function PatientAccountManagement({
 
           <div id="patient-segment-panel" role="tabpanel" aria-labelledby={`patient-segment-tab-${selectedSegment}`} tabIndex={0}>
           <div key={selectedSegment} className="patient-accounts-table table-wrap overflow-x-auto animate-in fade-in slide-in-from-bottom-1 duration-200 motion-reduce:animate-none">
-            <table>
+            <table className="w-full text-left table-fixed">
+              <colgroup>
+                <col style={{ width: "25%" }} />
+                <col style={{ width: "20%" }} />
+                <col style={{ width: "13%" }} />
+                <col style={{ width: "20%" }} />
+                <col style={{ width: "22%" }} />
+              </colgroup>
               <thead>
                 <tr>
-                  <th>Patient</th>
+                  <th className="pl-5">Patient</th>
                   <th>Contact</th>
                   <th>Account Status</th>
                   <th>Last Active / Login</th>
-                  <th style={{ textAlign: "right" }}>Actions</th>
+                  <th className="pr-5" style={{ textAlign: "right" }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -395,7 +402,7 @@ export function PatientAccountManagement({
 
                   return (
                     <tr key={u.id}>
-                      <td>
+                      <td className="pl-5">
                         <div className="person flex items-center gap-2.5">
                           <Avatar initials={initials} />
                           <div>
@@ -427,11 +434,11 @@ export function PatientAccountManagement({
                           </div>
                         )}
                       </td>
-                      <td>
-                        <span className="text-xs text-slate-700">{lastLoginStr}</span>
+                      <td className="whitespace-nowrap">
+                        <span className="text-xs font-medium text-slate-700 whitespace-nowrap">{lastLoginStr}</span>
                       </td>
-                      <td style={{ textAlign: "right" }}>
-                        <div className="flex items-center justify-end gap-1.5">
+                      <td className="pr-5 whitespace-nowrap" style={{ textAlign: "right" }}>
+                        <div className="inline-flex items-center justify-end gap-1.5 flex-nowrap">
                           {/* 1. Show Detail Page Option */}
                           <button
                             type="button"

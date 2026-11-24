@@ -2,6 +2,16 @@ import type { Status } from "../shared/types";
 import type { AppDestination } from "./lib/app-destinations";
 
 export type ContentTab = "videos" | "reviews" | "banners";
+export type BannerLayerId = "image" | "badge" | "title" | "subtitle" | "cta";
+export type BannerLayerLayout = Record<BannerLayerId, {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  z: number;
+  visible: boolean;
+  fit?: "cover" | "contain";
+}>;
 export interface ContentMediaAssets {
   originalUrl: string;
   originalPublicId: string;
@@ -59,6 +69,16 @@ export interface BannerContentItem {
   startsAt?: string;
   endsAt?: string;
   placement?: "Home hero" | "Home card";
+  backgroundColor?: string;
+  contentAlignment?: "left" | "center" | "right";
+  ctaPosition?: "below_text" | "bottom_left" | "bottom_center" | "bottom_right" | "custom";
+  richTextTitle?: boolean;
+  titleColor?: string;
+  titleAccentText?: string;
+  titleAccentColor?: string;
+  sortOrder?: number;
+  heightPercent?: number;
+  layers?: BannerLayerLayout;
   status: Status;
   updated: string;
 }

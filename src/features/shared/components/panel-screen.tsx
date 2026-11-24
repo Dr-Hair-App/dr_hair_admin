@@ -5,7 +5,7 @@ export function PanelScreen({ page, children }: { page: PageKey; children: React
   return (
     <div
       key={page}
-      className="screen-transition motion-reduce:animate-none"
+      className="screen-transition motion-reduce:animate-none w-full min-w-0"
       aria-label={`${page} screen`}
     >
       {children}

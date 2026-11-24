@@ -21,7 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { createPortal } from "react-dom";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Skeleton, StatusPill } from "../../shared/components/ui";
 import { cachedFetch, TTL_PROFILES } from "../../shared/lib/api-cache";
 import type {

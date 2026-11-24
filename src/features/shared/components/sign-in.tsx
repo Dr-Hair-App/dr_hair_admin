@@ -23,7 +23,9 @@ export function SignIn({ onAuthenticated, notice }: { onAuthenticated: (admin: A
 
   async function signIn(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!loginId.trim() || !password) {
+    const cleanLoginId = loginId.trim();
+    const cleanPassword = password.trim();
+    if (!cleanLoginId || !cleanPassword) {
       setError("Enter your admin email or ID and password.");
       return;
     }
@@ -34,7 +36,7 @@ export function SignIn({ onAuthenticated, notice }: { onAuthenticated: (admin: A
       const response = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: loginId.trim(), password }),
+        body: JSON.stringify({ email: cleanLoginId, password: cleanPassword }),
         cache: "no-store",
       });
       const rawResult: unknown = await response.json().catch(() => ({}));
@@ -120,11 +122,11 @@ export function SignIn({ onAuthenticated, notice }: { onAuthenticated: (admin: A
           <form onSubmit={signIn} className="signin-form">
             <label className="signin-field" htmlFor="signin-login-id">
               <span>Email or admin ID</span>
-              <div><KeyRound size={15} /><input id="signin-login-id" name="username" className="border-0 outline-none shadow-none focus:border-0 focus:outline-none focus:ring-0" autoCapitalize="none" autoCorrect="off" autoComplete="username" value={loginId} onChange={(event) => setLoginId(event.target.value)} type="text" placeholder="name@clinic.com" required /></div>
+              <div><KeyRound size={15} /><input id="signin-login-id" name="username" className="border-0 outline-none shadow-none focus:border-0 focus:outline-none focus:ring-0" autoCapitalize="none" autoCorrect="off" autoComplete="username" value={loginId} onChange={(event) => setLoginId(event.target.value.trim())} type="text" placeholder="name@clinic.com" required /></div>
             </label>
             <label className="signin-field" htmlFor="signin-password">
               <span>Password</span>
-              <div><ShieldCheck size={15} /><input id="signin-password" name="password" className="border-0 outline-none shadow-none focus:border-0 focus:outline-none focus:ring-0" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} type={showPassword ? "text" : "password"} placeholder="Enter your password" required /><button className="signin-password-toggle outline-none focus:outline-none focus:ring-0" type="button" onClick={() => setShowPassword((current) => !current)} aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></div>
+              <div><ShieldCheck size={15} /><input id="signin-password" name="password" className="border-0 outline-none shadow-none focus:border-0 focus:outline-none focus:ring-0" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value.trim())} type={showPassword ? "text" : "password"} placeholder="Enter your password" required /><button className="signin-password-toggle outline-none focus:outline-none focus:ring-0" type="button" onClick={() => setShowPassword((current) => !current)} aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></div>
             </label>
 
             {error && <p className="signin-error" role="alert">{error}</p>}
