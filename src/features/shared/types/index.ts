@@ -7,6 +7,7 @@ export type AdminRoleTemplate =
   | "custom-admin";
 export type AdminPermissionId =
   | "patients.view"
+  | "patients.edit"
   | "assessments.review"
   | "care-plans.edit"
   | "progress.review"
@@ -178,6 +179,7 @@ export interface OrderRecord {
   tax?: number;
   shippingAddress?: string;
   items?: { name: string; quantity: number; unitPrice: number }[];
+  createdAtIso?: string;
   timeline?: { label: string; date: string; done: boolean }[];
 }
 

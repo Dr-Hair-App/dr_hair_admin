@@ -1504,7 +1504,7 @@ function RegisteredPatients({
                         type="button"
                         className="group flex items-center gap-3 text-left w-full focus:outline-none"
                         onClick={() =>
-                          onOpenPatient(patient.patientCode || patient.id)
+                          onOpenPatient(patient.id || patient.patientCode)
                         }
                         aria-label={`Open ${patient.name} patient profile`}
                       >
@@ -1555,7 +1555,7 @@ function RegisteredPatients({
                         className="grid h-7 w-7 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-teal-600 transition"
                         aria-label={`Open ${patient.name}`}
                         onClick={() =>
-                          onOpenPatient(patient.patientCode || patient.id)
+                          onOpenPatient(patient.id || patient.patientCode)
                         }
                       >
                         <ArrowRight size={14} />
@@ -1749,7 +1749,7 @@ function AppointmentDetailsDialog({
               <button
                 type="button"
                 className="button button-primary button-small"
-                onClick={() => onOpenPatient(patient.patientCode || patient.id)}
+                onClick={() => onOpenPatient(patient.id || patient.patientCode)}
               >
                 Open patient profile <ArrowRight size={13} />
               </button>

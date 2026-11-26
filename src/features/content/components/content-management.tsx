@@ -87,10 +87,10 @@ function mapSavedVideo(item: Record<string, unknown>): VideoContentItem {
     typeof item.duration === "string" && item.duration.trim()
       ? item.duration.trim()
       : seconds
-      ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
-      : item.provider === "youtube"
-      ? "YouTube"
-      : "1:00";
+        ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
+        : item.provider === "youtube"
+          ? "YouTube"
+          : "1:00";
   const ytId = typeof item.youtube_video_id === "string" ? item.youtube_video_id : extractYouTubeId(String(item.secure_url || ""));
   const thumbFallback = ytId ? `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg` : "";
   return {
@@ -255,8 +255,8 @@ export function ContentManagement({
         const list = Array.isArray(result?.data?.videos)
           ? result.data.videos
           : Array.isArray(result?.data)
-          ? result.data
-          : [];
+            ? result.data
+            : [];
         const names = list
           .map((category) => {
             if (!category || typeof category !== "object" || Array.isArray(category)) return "";
@@ -1362,273 +1362,410 @@ export function ContentManagement({
       />
 
       <div key={`${activeTab}-${viewMode}`} className="tab-panel-transition">
-      {/* ============================================================== */}
-      {/* 1. VIDEOS TAB VIEW */}
-      {/* ============================================================== */}
-      {activeTab === "videos" && (
-        viewMode === "grid" ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 mt-4">
-            {filteredVideos.map((video) => (
-              <article
-                key={video.id}
-                className="card p-0 min-w-0 overflow-hidden border border-slate-200 rounded-[22px] bg-white shadow-sm flex flex-col group hover:shadow-md transition-shadow"
-              >
-                {/* Video Thumbnail with Play Overlay */}
-                <button type="button" aria-label={`View ${video.title} thumbnail full size`} onClick={() => setImageToView({ src: video.thumbnail, alt: video.title, fileName: `${video.title}-thumbnail.jpg`, caption: "Video thumbnail" })} className="relative aspect-video w-full overflow-hidden bg-slate-900 text-left">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={video.thumbnail} alt={video.title} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
-                  <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
-                    <span className="w-10 h-10 rounded-full bg-white/90 text-teal-800 flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
-                      <Play size={16} className="fill-teal-800 ml-0.5" />
-                    </span>
-                  </div>
-                  <span className="absolute bottom-2 right-2 bg-black/75 text-white text-[10px] font-bold px-1.5 py-0.5 rounded">
-                    {video.duration}
-                  </span>
-                  <span className="absolute top-2 left-2 flex items-center gap-1.5">
-                    <StatusPill status={video.status} />
-                    {video.provider === "youtube" && (
-                      <span className="inline-flex items-center gap-1 rounded bg-rose-600 px-1.5 py-0.5 text-[9px] font-semibold text-white shadow-sm">
-                        <Play size={8} fill="currentColor" /> YouTube
-                      </span>
+        {/* ============================================================== */}
+        {/* 1. VIDEOS TAB VIEW */}
+        {/* ============================================================== */}
+        {activeTab === "videos" && (
+          viewMode === "grid" ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 mt-4">
+              {filteredVideos.map((video) => (
+                <article
+                  key={video.id}
+                  className="card p-0 min-w-0 overflow-hidden border border-slate-200 rounded-[22px] bg-white shadow-sm flex flex-col group hover:shadow-md transition-shadow"
+                >
+                  {/* Video Thumbnail with Play Overlay */}
+                  <button type="button" aria-label={`View ${video.title} thumbnail full size`} onClick={() => setImageToView({ src: video.thumbnail, alt: video.title, fileName: `${video.title}-thumbnail.jpg`, caption: "Video thumbnail" })} className="relative aspect-video w-full overflow-hidden bg-slate-900 text-left">
+                    {video.thumbnail ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img src={video.thumbnail} alt={video.title} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
+                    ) : (
+                      <div className="h-full w-full bg-slate-800" aria-hidden="true" />
                     )}
-                  </span>
-                </button>
-
-                {/* Content Details */}
-                <div className="p-3.5 flex flex-col flex-1 justify-between gap-2">
-                  <div>
-                    <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-500 mb-1">
-                      <span className="px-2 py-0.5 bg-teal-50 text-teal-700 rounded-full font-semibold border border-teal-100">
-                        {video.category}
-                      </span>
-                      <span>{video.placement === "both" ? "Home + Reels" : video.placement === "home" ? "Home" : video.placement === "reels" ? "Reels" : video.creatorName}</span>
-                    </div>
-                    <h4 className="font-bold text-slate-800 text-xs line-clamp-2 m-0 group-hover:text-teal-700 transition-colors">
-                      {video.title}
-                    </h4>
-                    <p className="text-[11px] text-slate-500 line-clamp-2 mt-1 mb-0">{video.caption}</p>
-                  </div>
-
-                  {/* Actions & Metrics */}
-                  <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs text-slate-400">
-                    <div className="flex items-center gap-3 text-[11px]">
-                      <span className="flex items-center gap-1">
-                        <Eye size={12} />
-                        {video.views.toLocaleString()}
-                      </span>
-                      <span className="flex items-center gap-1">
-                        <Heart size={12} />
-                        {video.likes.toLocaleString()}
+                    <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
+                      <span className="w-10 h-10 rounded-full bg-white/90 text-teal-800 flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
+                        <Play size={16} className="fill-teal-800 ml-0.5" />
                       </span>
                     </div>
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => void toggleSavedVideoStatus(video)}
-                        disabled={!canPublish}
-                        className="p-1.5 text-slate-500 hover:text-teal-700 rounded hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
-                        title={canPublish ? (video.status === "Published" ? "Move to drafts" : "Publish video") : "Publishing permission required"}
-                      >
-                        <CheckCircle2 size={13} />
-                      </button>
-                      {canEdit && (
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(video)}
-                          className="p-1.5 text-slate-500 hover:text-teal-700 rounded hover:bg-slate-100"
-                          title="Edit YouTube video"
-                        >
-                          <Pencil size={13} />
-                        </button>
+                    <span className="absolute bottom-2 right-2 bg-black/75 text-white text-[10px] font-bold px-1.5 py-0.5 rounded">
+                      {video.duration}
+                    </span>
+                    <span className="absolute top-2 left-2 flex items-center gap-1.5">
+                      <StatusPill status={video.status} />
+                      {video.provider === "youtube" && (
+                        <span className="inline-flex items-center gap-1 rounded bg-rose-600 px-1.5 py-0.5 text-[9px] font-semibold text-white shadow-sm">
+                          <Play size={8} fill="currentColor" /> YouTube
+                        </span>
                       )}
-                      {canEdit && (
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteItem(video.id)}
-                          className="p-1.5 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50"
-                          title="Permanently delete video from database"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </article>
-            ))}
-            {filteredVideos.length === 0 && (
-              <div className="col-span-full py-12 text-center text-slate-400 text-xs">
-                No videos match the search or category filters.
-              </div>
-            )}
-          </div>
-        ) : (
-          <div className="table-wrap mt-4">
-            <table>
-              <thead>
-                <tr>
-                  <th>Video</th>
-                  <th>Category</th>
-                  <th>Duration</th>
-                  <th>Views & Engagement</th>
-                  <th>Status</th>
-                  <th>Updated</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {filteredVideos.map((v) => (
-                  <tr key={v.id}>
-                    <td>
-                      <div className="flex items-center gap-3">
-                        <button type="button" aria-label={`View ${v.title} thumbnail full size`} onClick={() => setImageToView({ src: v.thumbnail, alt: v.title, fileName: `${v.title}-thumbnail.jpg`, caption: "Video thumbnail" })} className="relative h-8 w-12 flex-shrink-0 overflow-hidden rounded bg-slate-900">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={v.thumbnail} alt={v.title} className="h-full w-full object-cover" />
-                        </button>
-                        <div>
-                          <div className="flex items-center gap-1.5">
-                            <strong className="text-xs text-slate-800 block truncate max-w-xs">{v.title}</strong>
-                            {v.provider === "youtube" && (
-                              <span className="inline-flex items-center gap-0.5 rounded bg-rose-50 px-1 py-0.5 text-[9px] font-semibold text-rose-700 border border-rose-200">
-                                YouTube
-                              </span>
-                            )}
-                          </div>
-                          <span className="text-[10px] text-slate-400">{v.creatorName}</span>
-                        </div>
+                    </span>
+                  </button>
+
+                  {/* Content Details */}
+                  <div className="p-3.5 flex flex-col flex-1 justify-between gap-2">
+                    <div>
+                      <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-500 mb-1">
+                        <span className="px-2 py-0.5 bg-teal-50 text-teal-700 rounded-full font-semibold border border-teal-100">
+                          {video.category}
+                        </span>
+                        <span>{video.placement === "both" ? "Home + Reels" : video.placement === "home" ? "Home" : video.placement === "reels" ? "Reels" : video.creatorName}</span>
                       </div>
-                    </td>
-                    <td>
-                      <span className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-xs">{v.category}</span>
-                    </td>
-                    <td>{v.duration}</td>
-                    <td>{v.views.toLocaleString()} views · {v.likes} likes</td>
-                    <td><StatusPill status={v.status} /></td>
-                    <td>{v.updated}</td>
-                    <td>
+                      <h4 className="font-bold text-slate-800 text-xs line-clamp-2 m-0 group-hover:text-teal-700 transition-colors">
+                        {video.title}
+                      </h4>
+                      <p className="text-[11px] text-slate-500 line-clamp-2 mt-1 mb-0">{video.caption}</p>
+                    </div>
+
+                    {/* Actions & Metrics */}
+                    <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs text-slate-400">
+                      <div className="flex items-center gap-3 text-[11px]">
+                        <span className="flex items-center gap-1">
+                          <Eye size={12} />
+                          {video.views.toLocaleString()}
+                        </span>
+                        <span className="flex items-center gap-1">
+                          <Heart size={12} />
+                          {video.likes.toLocaleString()}
+                        </span>
+                      </div>
                       <div className="flex items-center gap-1">
                         <button
                           type="button"
-                          onClick={() => void toggleSavedVideoStatus(v)}
-                          className="row-action text-slate-500 hover:text-teal-700"
+                          onClick={() => void toggleSavedVideoStatus(video)}
                           disabled={!canPublish}
-                          title={canPublish ? (v.status === "Published" ? "Move to drafts" : "Publish video") : "Publishing permission required"}
+                          className="p-1.5 text-slate-500 hover:text-teal-700 rounded hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+                          title={canPublish ? (video.status === "Published" ? "Move to drafts" : "Publish video") : "Publishing permission required"}
                         >
-                          <CheckCircle2 size={14} />
+                          <CheckCircle2 size={13} />
                         </button>
                         {canEdit && (
                           <button
                             type="button"
-                            onClick={() => openEditModal(v)}
-                            className="row-action text-slate-600 hover:text-teal-700"
+                            onClick={() => openEditModal(video)}
+                            className="p-1.5 text-slate-500 hover:text-teal-700 rounded hover:bg-slate-100"
                             title="Edit YouTube video"
                           >
-                            <Pencil size={14} />
+                            <Pencil size={13} />
                           </button>
                         )}
                         {canEdit && (
                           <button
                             type="button"
-                            onClick={() => handleDeleteItem(v.id)}
-                            className="row-action text-slate-400 hover:text-rose-600"
+                            onClick={() => handleDeleteItem(video.id)}
+                            className="p-1.5 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50"
                             title="Permanently delete video from database"
                           >
-                            <Trash2 size={14} />
+                            <Trash2 size={13} />
                           </button>
                         )}
                       </div>
-                    </td>
-                  </tr>
-                ))}
-                {filteredVideos.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className="py-8 text-center text-slate-400 text-xs">
-                      No YouTube videos match the search or category filters.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        )
-      )}
-
-      {/* ============================================================== */}
-      {/* 2. REVIEWS TAB VIEW */}
-      {/* ============================================================== */}
-      {activeTab === "reviews" && (
-        viewMode === "grid" ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-4">
-            {filteredReviews.map((rev) => (
-              <article
-                key={rev.id}
-                className="card p-3.5 min-w-0 border border-slate-200 rounded-[22px] bg-white shadow-sm flex flex-col justify-between group hover:shadow-md transition-shadow"
-              >
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <div className="flex items-center gap-2.5">
-                      <Avatar initials={rev.patientName.split(" ").map((n) => n[0]).join("")} />
-                      <div>
-                        <div className="font-bold text-xs text-slate-800 flex items-center gap-1">
-                          {rev.patientName}
-                          {rev.verified && <CheckCircle2 size={12} className="text-teal-600 fill-teal-100" />}
-                        </div>
-                        <span className="text-[10px] text-slate-400">{rev.duration || "Duration not recorded"}</span>
-                      </div>
                     </div>
-                    <StatusPill status={rev.status} />
+                  </div>
+                </article>
+              ))}
+              {filteredVideos.length === 0 && (
+                <div className="col-span-full py-12 text-center text-slate-400 text-xs">
+                  No videos match the search or category filters.
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="table-wrap mt-4">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Video</th>
+                    <th>Category</th>
+                    <th>Duration</th>
+                    <th>Views & Engagement</th>
+                    <th>Status</th>
+                    <th>Updated</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredVideos.map((v) => (
+                    <tr key={v.id}>
+                      <td>
+                        <div className="flex items-center gap-3">
+                          <button type="button" aria-label={`View ${v.title} thumbnail full size`} onClick={() => setImageToView({ src: v.thumbnail, alt: v.title, fileName: `${v.title}-thumbnail.jpg`, caption: "Video thumbnail" })} className="relative h-8 w-12 flex-shrink-0 overflow-hidden rounded bg-slate-900">
+                            {v.thumbnail ? (
+                              /* eslint-disable-next-line @next/next/no-img-element */
+                              <img src={v.thumbnail} alt={v.title} className="h-full w-full object-cover" />
+                            ) : (
+                              <div className="h-full w-full bg-slate-800" aria-hidden="true" />
+                            )}
+                          </button>
+                          <div>
+                            <div className="flex items-center gap-1.5">
+                              <strong className="text-xs text-slate-800 block truncate max-w-xs">{v.title}</strong>
+                              {v.provider === "youtube" && (
+                                <span className="inline-flex items-center gap-0.5 rounded bg-rose-50 px-1 py-0.5 text-[9px] font-semibold text-rose-700 border border-rose-200">
+                                  YouTube
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-[10px] text-slate-400">{v.creatorName}</span>
+                          </div>
+                        </div>
+                      </td>
+                      <td>
+                        <span className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-xs">{v.category}</span>
+                      </td>
+                      <td>{v.duration}</td>
+                      <td>{v.views.toLocaleString()} views · {v.likes} likes</td>
+                      <td><StatusPill status={v.status} /></td>
+                      <td>{v.updated}</td>
+                      <td>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => void toggleSavedVideoStatus(v)}
+                            className="row-action text-slate-500 hover:text-teal-700"
+                            disabled={!canPublish}
+                            title={canPublish ? (v.status === "Published" ? "Move to drafts" : "Publish video") : "Publishing permission required"}
+                          >
+                            <CheckCircle2 size={14} />
+                          </button>
+                          {canEdit && (
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(v)}
+                              className="row-action text-slate-600 hover:text-teal-700"
+                              title="Edit YouTube video"
+                            >
+                              <Pencil size={14} />
+                            </button>
+                          )}
+                          {canEdit && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteItem(v.id)}
+                              className="row-action text-slate-400 hover:text-rose-600"
+                              title="Permanently delete video from database"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                  {filteredVideos.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="py-8 text-center text-slate-400 text-xs">
+                        No YouTube videos match the search or category filters.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )
+        )}
+
+        {/* ============================================================== */}
+        {/* 2. REVIEWS TAB VIEW */}
+        {/* ============================================================== */}
+        {activeTab === "reviews" && (
+          viewMode === "grid" ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-4">
+              {filteredReviews.map((rev) => (
+                <article
+                  key={rev.id}
+                  className="card p-3.5 min-w-0 border border-slate-200 rounded-[22px] bg-white shadow-sm flex flex-col justify-between group hover:shadow-md transition-shadow"
+                >
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <div className="flex items-center gap-2.5">
+                        <Avatar initials={rev.patientName.split(" ").map((n) => n[0]).join("")} />
+                        <div>
+                          <div className="font-bold text-xs text-slate-800 flex items-center gap-1">
+                            {rev.patientName}
+                            {rev.verified && <CheckCircle2 size={12} className="text-teal-600 fill-teal-100" />}
+                          </div>
+                          <span className="text-[10px] text-slate-400">{rev.duration || "Duration not recorded"}</span>
+                        </div>
+                      </div>
+                      <StatusPill status={rev.status} />
+                    </div>
+
+                    {/* Rating Stars */}
+                    <div className="flex items-center gap-0.5 mb-2">
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <Star
+                          key={star}
+                          size={12}
+                          className={star <= rev.rating ? "text-amber-400 fill-amber-400" : "text-slate-200 fill-slate-200"}
+                        />
+                      ))}
+                      <span className="text-[11px] font-bold text-slate-700 ml-1.5">{rev.rating}.0</span>
+                    </div>
+
+                    {/* Treatment Category Badge */}
+                    <div className="mb-2">
+                      <span className="px-2 py-0.5 bg-[#F0F7FF] text-[#1A365D] border border-[#D6E0FC] rounded text-[10px] font-semibold">
+                        {rev.category}{rev.treatment ? ` · ${rev.treatment}` : " · Treatment not specified"}
+                      </span>
+                    </div>
+
+                    <p className="text-xs text-slate-600 italic line-clamp-3 mb-0">“{rev.comment}”</p>
                   </div>
 
-                  {/* Rating Stars */}
-                  <div className="flex items-center gap-0.5 mb-2">
-                    {[1, 2, 3, 4, 5].map((star) => (
-                      <Star
-                        key={star}
-                        size={12}
-                        className={star <= rev.rating ? "text-amber-400 fill-amber-400" : "text-slate-200 fill-slate-200"}
-                      />
-                    ))}
-                    <span className="text-[11px] font-bold text-slate-700 ml-1.5">{rev.rating}.0</span>
+                  <div className="flex items-center justify-between pt-3 mt-3 border-t border-slate-100 text-xs text-slate-400">
+                    <span className="text-[10px]">Updated {rev.updated}</span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => void toggleReviewModerationStatus(rev)}
+                        disabled={!canPublish}
+                        className="p-1.5 text-slate-500 hover:text-teal-700 rounded hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+                        title={canPublish ? (rev.status === "Published" ? "Reject review" : "Approve review") : "Publishing permission required"}
+                      >
+                        <CheckCircle2 size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(rev)}
+                        disabled={!canEdit || (!canPublish && rev.status === "Published")}
+                        className="p-1.5 text-slate-500 hover:text-teal-700 rounded hover:bg-slate-100"
+                        title="Edit review"
+                      >
+                        <Pencil size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteItem(rev.id)}
+                        disabled={!canEdit || (!canPublish && rev.status === "Published")}
+                        className="p-1.5 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50"
+                        title="Delete review"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
                   </div>
+                </article>
+              ))}
+              {filteredReviews.length === 0 && (
+                <div className="col-span-full py-12 text-center text-slate-400 text-xs">
+                  {reviews.length === 0 ? "No patient reviews submitted yet." : "No patient reviews match the search or category filters."}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="table-wrap mt-4">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Patient</th>
+                    <th>Rating</th>
+                    <th>Category & Protocol</th>
+                    <th>Review Comment</th>
+                    <th>Status</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredReviews.map((r) => (
+                    <tr key={r.id}>
+                      <td>
+                        <div className="flex items-center gap-2">
+                          <Avatar initials={r.patientName.split(" ").map((n) => n[0]).join("")} />
+                          <div>
+                            <strong className="text-xs text-slate-800 block">{r.patientName}</strong>
+                            <span className="text-[10px] text-slate-400">{r.duration || "Duration not recorded"}</span>
+                          </div>
+                        </div>
+                      </td>
+                      <td>
+                        <div className="flex items-center gap-1 text-amber-500 text-xs font-bold">
+                          <Star size={12} className="fill-amber-400" />
+                          <span>{r.rating}.0</span>
+                        </div>
+                      </td>
+                      <td>
+                        <span className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-xs">{r.category}</span>
+                        <small className="block text-[10px] text-slate-400 mt-0.5">{r.treatment || "Treatment not specified"}</small>
+                      </td>
+                      <td>
+                        <p className="text-xs text-slate-600 max-w-sm truncate m-0">“{r.comment}”</p>
+                      </td>
+                      <td><StatusPill status={r.status} /></td>
+                      <td>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => void toggleReviewModerationStatus(r)}
+                            className="row-action text-slate-500 hover:text-teal-700"
+                            disabled={!canPublish}
+                            title={canPublish ? (r.status === "Published" ? "Reject review" : "Approve review") : "Publishing permission required"}
+                          >
+                            <CheckCircle2 size={14} />
+                          </button>
+                          <button onClick={() => openEditModal(r)} disabled={!canEdit || (!canPublish && r.status === "Published")} className="row-action disabled:opacity-40" title="Edit"><Pencil size={14} /></button>
+                          <button onClick={() => handleDeleteItem(r.id)} disabled={!canEdit || (!canPublish && r.status === "Published")} className="row-action hover:text-rose-600 disabled:opacity-40" title="Delete"><Trash2 size={14} /></button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                  {filteredReviews.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="py-8 text-center text-slate-400 text-xs">
+                        {reviews.length === 0 ? "No patient reviews submitted yet." : "No patient reviews match the search or category filters."}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )
+        )}
 
-                  {/* Treatment Category Badge */}
-                  <div className="mb-2">
-                    <span className="px-2 py-0.5 bg-[#F0F7FF] text-[#1A365D] border border-[#D6E0FC] rounded text-[10px] font-semibold">
-                      {rev.category}{rev.treatment ? ` · ${rev.treatment}` : " · Treatment not specified"}
+        {/* ============================================================== */}
+        {/* 3. BANNERS TAB VIEW */}
+        {/* ============================================================== */}
+        {activeTab === "banners" && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+            {filteredBanners.map((banner) => (
+              <article
+                key={banner.id}
+                className="card p-0 min-w-0 overflow-hidden border border-slate-200 rounded-[22px] bg-white shadow-sm flex flex-col group hover:shadow-md transition-shadow"
+              >
+                <div className="relative aspect-[21/9] w-full overflow-hidden bg-slate-900">
+                  <button type="button" aria-label={`View ${banner.title} image full size`} onClick={() => setImageToView({ src: banner.imageUrl, alt: banner.title, fileName: `${banner.title}-banner.jpg`, caption: "App banner" })} className="absolute inset-0 z-0">
+                    {banner.imageUrl ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img src={banner.imageUrl} alt={banner.title} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
+                    ) : (
+                      <div className="h-full w-full bg-slate-800" aria-hidden="true" />
+                    )}
+                  </button>
+                  <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-end bg-gradient-to-t from-black/80 via-black/30 to-transparent p-4 text-white">
+                    <span className="self-start px-2 py-0.5 bg-teal-600 text-white text-[10px] font-bold rounded mb-1">
+                      {banner.category}
                     </span>
+                    <h3 className="font-bold text-sm text-white m-0 drop-shadow">{banner.title}</h3>
+                    <p className="text-xs text-slate-200 line-clamp-1 mt-1 mb-0 drop-shadow">{banner.subtitle}</p>
                   </div>
-
-                  <p className="text-xs text-slate-600 italic line-clamp-3 mb-0">“{rev.comment}”</p>
+                  <span className="pointer-events-none absolute right-2 top-2 z-20">
+                    <StatusPill status={banner.status} />
+                  </span>
                 </div>
 
-                <div className="flex items-center justify-between pt-3 mt-3 border-t border-slate-100 text-xs text-slate-400">
-                  <span className="text-[10px]">Updated {rev.updated}</span>
+                <div className="p-3 bg-white flex items-center justify-between text-xs text-slate-500">
+                  <span className="min-w-0 flex-1 font-medium text-slate-700">CTA: “{banner.ctaText}” ({banner.targetRoute}) · {banner.placement ?? "Home hero"}{banner.featuredOfferCode ? ` · ${banner.featuredOfferCode}` : ""}{banner.startsAt || banner.endsAt ? ` · ${banner.startsAt || "Now"}–${banner.endsAt || "No end date"}` : ""}</span>
                   <div className="flex items-center gap-1">
                     <button
-                      type="button"
-                      onClick={() => void toggleReviewModerationStatus(rev)}
-                      disabled={!canPublish}
-                      className="p-1.5 text-slate-500 hover:text-teal-700 rounded hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
-                      title={canPublish ? (rev.status === "Published" ? "Reject review" : "Approve review") : "Publishing permission required"}
-                    >
-                      <CheckCircle2 size={13} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openEditModal(rev)}
-                      disabled={!canEdit || (!canPublish && rev.status === "Published")}
+                      onClick={() => openEditModal(banner)}
+                      disabled={!canEdit || (!canPublish && banner.status === "Published")}
                       className="p-1.5 text-slate-500 hover:text-teal-700 rounded hover:bg-slate-100"
-                      title="Edit review"
+                      title="Edit banner"
                     >
                       <Pencil size={13} />
                     </button>
                     <button
-                      type="button"
-                      onClick={() => handleDeleteItem(rev.id)}
-                      disabled={!canEdit || (!canPublish && rev.status === "Published")}
+                      onClick={() => handleDeleteItem(banner.id)}
+                      disabled={!canEdit || (!canPublish && banner.status === "Published")}
                       className="p-1.5 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50"
-                      title="Delete review"
+                      title="Delete banner"
                     >
                       <Trash2 size={13} />
                     </button>
@@ -1636,138 +1773,13 @@ export function ContentManagement({
                 </div>
               </article>
             ))}
-            {filteredReviews.length === 0 && (
+            {filteredBanners.length === 0 && (
               <div className="col-span-full py-12 text-center text-slate-400 text-xs">
-                {reviews.length === 0 ? "No patient reviews submitted yet." : "No patient reviews match the search or category filters."}
+                No banners match the selected filters.
               </div>
             )}
           </div>
-        ) : (
-          <div className="table-wrap mt-4">
-            <table>
-              <thead>
-                <tr>
-                  <th>Patient</th>
-                  <th>Rating</th>
-                  <th>Category & Protocol</th>
-                  <th>Review Comment</th>
-                  <th>Status</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {filteredReviews.map((r) => (
-                  <tr key={r.id}>
-                    <td>
-                      <div className="flex items-center gap-2">
-                        <Avatar initials={r.patientName.split(" ").map((n) => n[0]).join("")} />
-                        <div>
-                          <strong className="text-xs text-slate-800 block">{r.patientName}</strong>
-                          <span className="text-[10px] text-slate-400">{r.duration || "Duration not recorded"}</span>
-                        </div>
-                      </div>
-                    </td>
-                    <td>
-                      <div className="flex items-center gap-1 text-amber-500 text-xs font-bold">
-                        <Star size={12} className="fill-amber-400" />
-                        <span>{r.rating}.0</span>
-                      </div>
-                    </td>
-                    <td>
-                      <span className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-xs">{r.category}</span>
-                      <small className="block text-[10px] text-slate-400 mt-0.5">{r.treatment || "Treatment not specified"}</small>
-                    </td>
-                    <td>
-                      <p className="text-xs text-slate-600 max-w-sm truncate m-0">“{r.comment}”</p>
-                    </td>
-                    <td><StatusPill status={r.status} /></td>
-                    <td>
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => void toggleReviewModerationStatus(r)}
-                          className="row-action text-slate-500 hover:text-teal-700"
-                          disabled={!canPublish}
-                          title={canPublish ? (r.status === "Published" ? "Reject review" : "Approve review") : "Publishing permission required"}
-                        >
-                          <CheckCircle2 size={14} />
-                        </button>
-                        <button onClick={() => openEditModal(r)} disabled={!canEdit || (!canPublish && r.status === "Published")} className="row-action disabled:opacity-40" title="Edit"><Pencil size={14} /></button>
-                        <button onClick={() => handleDeleteItem(r.id)} disabled={!canEdit || (!canPublish && r.status === "Published")} className="row-action hover:text-rose-600 disabled:opacity-40" title="Delete"><Trash2 size={14} /></button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-                {filteredReviews.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className="py-8 text-center text-slate-400 text-xs">
-                      {reviews.length === 0 ? "No patient reviews submitted yet." : "No patient reviews match the search or category filters."}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        )
-      )}
-
-      {/* ============================================================== */}
-      {/* 3. BANNERS TAB VIEW */}
-      {/* ============================================================== */}
-      {activeTab === "banners" && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
-          {filteredBanners.map((banner) => (
-            <article
-              key={banner.id}
-              className="card p-0 min-w-0 overflow-hidden border border-slate-200 rounded-[22px] bg-white shadow-sm flex flex-col group hover:shadow-md transition-shadow"
-            >
-              <div className="relative aspect-[21/9] w-full overflow-hidden bg-slate-900">
-                <button type="button" aria-label={`View ${banner.title} image full size`} onClick={() => setImageToView({ src: banner.imageUrl, alt: banner.title, fileName: `${banner.title}-banner.jpg`, caption: "App banner" })} className="absolute inset-0 z-0">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={banner.imageUrl} alt={banner.title} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
-                </button>
-                <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-end bg-gradient-to-t from-black/80 via-black/30 to-transparent p-4 text-white">
-                  <span className="self-start px-2 py-0.5 bg-teal-600 text-white text-[10px] font-bold rounded mb-1">
-                    {banner.category}
-                  </span>
-                  <h3 className="font-bold text-sm text-white m-0 drop-shadow">{banner.title}</h3>
-                  <p className="text-xs text-slate-200 line-clamp-1 mt-1 mb-0 drop-shadow">{banner.subtitle}</p>
-                </div>
-                <span className="pointer-events-none absolute right-2 top-2 z-20">
-                  <StatusPill status={banner.status} />
-                </span>
-              </div>
-
-              <div className="p-3 bg-white flex items-center justify-between text-xs text-slate-500">
-                <span className="min-w-0 flex-1 font-medium text-slate-700">CTA: “{banner.ctaText}” ({banner.targetRoute}) · {banner.placement ?? "Home hero"}{banner.featuredOfferCode ? ` · ${banner.featuredOfferCode}` : ""}{banner.startsAt || banner.endsAt ? ` · ${banner.startsAt || "Now"}–${banner.endsAt || "No end date"}` : ""}</span>
-                <div className="flex items-center gap-1">
-                  <button
-                    onClick={() => openEditModal(banner)}
-                    disabled={!canEdit || (!canPublish && banner.status === "Published")}
-                    className="p-1.5 text-slate-500 hover:text-teal-700 rounded hover:bg-slate-100"
-                    title="Edit banner"
-                  >
-                    <Pencil size={13} />
-                  </button>
-                  <button
-                    onClick={() => handleDeleteItem(banner.id)}
-                    disabled={!canEdit || (!canPublish && banner.status === "Published")}
-                    className="p-1.5 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50"
-                    title="Delete banner"
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                </div>
-              </div>
-            </article>
-          ))}
-          {filteredBanners.length === 0 && (
-            <div className="col-span-full py-12 text-center text-slate-400 text-xs">
-              No banners match the selected filters.
-            </div>
-          )}
-        </div>
-      )}
+        )}
       </div>
 
       {/* ============================================================== */}
@@ -1822,10 +1834,10 @@ export function ContentManagement({
             editingItemId
               ? `Edit ${activeTab === "videos" ? "YouTube Video" : activeTab === "reviews" ? "Patient Review" : "Banner"}`
               : activeTab === "videos"
-              ? "Add YouTube Video"
-              : activeTab === "reviews"
-              ? "Add Patient Story"
-              : "Create Banner"
+                ? "Add YouTube Video"
+                : activeTab === "reviews"
+                  ? "Add Patient Story"
+                  : "Create Banner"
           }
           description={activeTab === "banners" ? undefined :
             activeTab === "videos"
@@ -1838,411 +1850,411 @@ export function ContentManagement({
           onSubmit={handleSaveContent}
         >
           <div className={activeTab === "banners" ? "banner-builder-layout" : "space-y-3.5 text-xs"}>
-          <div className={activeTab === "banners" ? "banner-builder-fields" : "space-y-3.5 text-xs"}>
-            {/* Title / Name */}
-            <div>
-              <label htmlFor="content-title" className="block text-slate-600 font-medium mb-1">
-                {activeTab === "videos" ? "Video Title" : activeTab === "reviews" ? "Patient Full Name" : "Banner Heading"}
-              </label>
-              <input
-                id="content-title"
-                type="text"
-                aria-invalid={Boolean(formErrors.title)}
-                aria-describedby={formErrors.title ? "content-title-error" : undefined}
-                className="w-full border border-slate-300 rounded-lg p-2 text-xs"
-                placeholder={
-                  activeTab === "videos"
-                    ? "e.g. How to Regrow Hair Along the Temples"
-                    : activeTab === "reviews"
-                      ? "e.g. Yashveer Soni"
-                      : "e.g. Personalized Doctor-Led Regrowth"
-                }
-                value={formTitle}
-                onChange={(e) => { setFormTitle(e.target.value); clearFormError("title"); }}
-              />
-              {formErrors.title && <p id="content-title-error" className="mt-1 text-[11px] text-rose-700" role="alert">{formErrors.title}</p>}
-            </div>
-
-            {/* Category and Status */}
-            <div className="grid grid-cols-2 gap-3">
+            <div className={activeTab === "banners" ? "banner-builder-fields" : "space-y-3.5 text-xs"}>
+              {/* Title / Name */}
               <div>
-                <div className="mb-1 flex items-center justify-between">
-                  <label htmlFor="content-category" className="block text-slate-600 font-medium">Category</label>
-                  <button
-                    type="button"
-                    onClick={() => setIsCategoryModalOpen(true)}
-                    className="text-[10px] text-teal-700 hover:underline font-semibold"
-                  >
-                    + New
-                  </button>
-                </div>
-                <select
-                  id="content-category"
-                  className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white"
-                  value={formCategory}
-                  onChange={(e) => setFormCategory(e.target.value)}
-                >
-                  <option value="">No category selected</option>
-                  {categoryOptions.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label htmlFor="content-publishing-status" className="block text-slate-600 font-medium mb-1">Publishing Status</label>
-                <select
-                  id="content-publishing-status"
-                  className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white"
-                  value={formStatus}
-                  onChange={(e) => setFormStatus(e.target.value as Status)}
-                >
-                  <option value="Published" disabled={!canPublish}>Published{!canPublish ? " · Doctor only" : ""}</option>
-                  <option value="Draft">Draft</option>
-                  {activeTab !== "videos" && <option value="Review">In Review</option>}
-                  {activeTab !== "videos" && <option value="Inactive">Inactive</option>}
-                </select>
-              </div>
-            </div>
-
-            {activeTab === "videos" && (
-              <div className="space-y-3 rounded-xl border border-rose-100 bg-rose-50/30 p-3.5">
-                <div className="flex items-center gap-2">
-                  <span className="flex h-6 w-6 items-center justify-center rounded-md bg-rose-600 text-white shadow-sm">
-                    <Play size={12} fill="currentColor" />
-                  </span>
-                  <div>
-                    <p className="text-xs font-semibold text-slate-800">YouTube Video / Shorts Link</p>
-                    <p className="text-[10px] text-slate-500">Paste any standard YouTube video URL, Shorts link, or video ID.</p>
-                  </div>
-                </div>
-
-                <label className="block text-xs font-medium text-slate-700">
-                  YouTube Video or Shorts URL *
-                  <input
-                    type="url"
-                    required
-                    placeholder="https://youtube.com/watch?v=... or https://youtu.be/... or https://youtube.com/shorts/..."
-                    value={formVideoUrl}
-                    onChange={(event) => setFormVideoUrl(event.target.value)}
-                    className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white p-2.5 text-xs"
-                  />
-                  <span className="mt-1 block text-[10px] text-slate-400">
-                    Supports desktop watch URLs, mobile links, Shorts, and embed links.
-                  </span>
+                <label htmlFor="content-title" className="block text-slate-600 font-medium mb-1">
+                  {activeTab === "videos" ? "Video Title" : activeTab === "reviews" ? "Patient Full Name" : "Banner Heading"}
                 </label>
+                <input
+                  id="content-title"
+                  type="text"
+                  aria-invalid={Boolean(formErrors.title)}
+                  aria-describedby={formErrors.title ? "content-title-error" : undefined}
+                  className="w-full border border-slate-300 rounded-lg p-2 text-xs"
+                  placeholder={
+                    activeTab === "videos"
+                      ? "e.g. How to Regrow Hair Along the Temples"
+                      : activeTab === "reviews"
+                        ? "e.g. Yashveer Soni"
+                        : "e.g. Personalized Doctor-Led Regrowth"
+                  }
+                  value={formTitle}
+                  onChange={(e) => { setFormTitle(e.target.value); clearFormError("title"); }}
+                />
+                {formErrors.title && <p id="content-title-error" className="mt-1 text-[11px] text-rose-700" role="alert">{formErrors.title}</p>}
+              </div>
 
-                {/* Live YouTube Thumbnail Preview */}
-                {(() => {
-                  const ytId = extractYouTubeId(formVideoUrl);
-                  if (!ytId) return null;
-                  const thumb = `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`;
-                  return (
-                    <div className="flex items-center gap-3 rounded-lg border border-rose-200 bg-white p-2.5">
-                      <div className="relative h-14 w-24 flex-shrink-0 overflow-hidden rounded bg-slate-900 shadow-sm">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={thumb} alt="YouTube thumbnail" className="h-full w-full object-cover" />
-                        <div className="absolute inset-0 flex items-center justify-center bg-black/25">
-                          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-rose-600 text-white shadow">
-                            <Play size={10} fill="currentColor" />
+              {/* Category and Status */}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <div className="mb-1 flex items-center justify-between">
+                    <label htmlFor="content-category" className="block text-slate-600 font-medium">Category</label>
+                    <button
+                      type="button"
+                      onClick={() => setIsCategoryModalOpen(true)}
+                      className="text-[10px] text-teal-700 hover:underline font-semibold"
+                    >
+                      + New
+                    </button>
+                  </div>
+                  <select
+                    id="content-category"
+                    className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white"
+                    value={formCategory}
+                    onChange={(e) => setFormCategory(e.target.value)}
+                  >
+                    <option value="">No category selected</option>
+                    {categoryOptions.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor="content-publishing-status" className="block text-slate-600 font-medium mb-1">Publishing Status</label>
+                  <select
+                    id="content-publishing-status"
+                    className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white"
+                    value={formStatus}
+                    onChange={(e) => setFormStatus(e.target.value as Status)}
+                  >
+                    <option value="Published" disabled={!canPublish}>Published{!canPublish ? " · Doctor only" : ""}</option>
+                    <option value="Draft">Draft</option>
+                    {activeTab !== "videos" && <option value="Review">In Review</option>}
+                    {activeTab !== "videos" && <option value="Inactive">Inactive</option>}
+                  </select>
+                </div>
+              </div>
+
+              {activeTab === "videos" && (
+                <div className="space-y-3 rounded-xl border border-rose-100 bg-rose-50/30 p-3.5">
+                  <div className="flex items-center gap-2">
+                    <span className="flex h-6 w-6 items-center justify-center rounded-md bg-rose-600 text-white shadow-sm">
+                      <Play size={12} fill="currentColor" />
+                    </span>
+                    <div>
+                      <p className="text-xs font-semibold text-slate-800">YouTube Video / Shorts Link</p>
+                      <p className="text-[10px] text-slate-500">Paste any standard YouTube video URL, Shorts link, or video ID.</p>
+                    </div>
+                  </div>
+
+                  <label className="block text-xs font-medium text-slate-700">
+                    YouTube Video or Shorts URL *
+                    <input
+                      type="url"
+                      required
+                      placeholder="https://youtube.com/watch?v=... or https://youtu.be/... or https://youtube.com/shorts/..."
+                      value={formVideoUrl}
+                      onChange={(event) => setFormVideoUrl(event.target.value)}
+                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white p-2.5 text-xs"
+                    />
+                    <span className="mt-1 block text-[10px] text-slate-400">
+                      Supports desktop watch URLs, mobile links, Shorts, and embed links.
+                    </span>
+                  </label>
+
+                  {/* Live YouTube Thumbnail Preview */}
+                  {(() => {
+                    const ytId = extractYouTubeId(formVideoUrl);
+                    if (!ytId) return null;
+                    const thumb = `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`;
+                    return (
+                      <div className="flex items-center gap-3 rounded-lg border border-rose-200 bg-white p-2.5">
+                        <div className="relative h-14 w-24 flex-shrink-0 overflow-hidden rounded bg-slate-900 shadow-sm">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={thumb} alt="YouTube thumbnail" className="h-full w-full object-cover" />
+                          <div className="absolute inset-0 flex items-center justify-center bg-black/25">
+                            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-rose-600 text-white shadow">
+                              <Play size={10} fill="currentColor" />
+                            </span>
+                          </div>
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <span className="block text-[11px] font-semibold text-slate-800">YouTube Video Detected</span>
+                          <span className="mt-0.5 block truncate text-[10px] font-mono text-slate-500">ID: {ytId}</span>
+                          <span className="mt-0.5 inline-block rounded bg-emerald-50 px-1.5 py-0.5 text-[9px] font-medium text-emerald-700 border border-emerald-200">
+                            Ready for patient app
                           </span>
                         </div>
                       </div>
-                      <div className="min-w-0 flex-1">
-                        <span className="block text-[11px] font-semibold text-slate-800">YouTube Video Detected</span>
-                        <span className="mt-0.5 block truncate text-[10px] font-mono text-slate-500">ID: {ytId}</span>
-                        <span className="mt-0.5 inline-block rounded bg-emerald-50 px-1.5 py-0.5 text-[9px] font-medium text-emerald-700 border border-emerald-200">
-                          Ready for patient app
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })()}
+                    );
+                  })()}
 
-                <label className="block text-xs font-medium text-slate-700">
-                  Show Video In
-                  <select
-                    className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white p-2.5 text-xs"
-                    value={formVideoPlacement}
-                    onChange={(event) => setFormVideoPlacement(event.target.value as "home" | "reels" | "both")}
-                  >
-                    <option value="reels">Reels Tab (Vertical Feed)</option>
-                    <option value="home">Home Screen</option>
-                    <option value="both">Both Home Screen and Reels</option>
-                  </select>
-                </label>
+                  <label className="block text-xs font-medium text-slate-700">
+                    Show Video In
+                    <select
+                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white p-2.5 text-xs"
+                      value={formVideoPlacement}
+                      onChange={(event) => setFormVideoPlacement(event.target.value as "home" | "reels" | "both")}
+                    >
+                      <option value="reels">Reels Tab (Vertical Feed)</option>
+                      <option value="home">Home Screen</option>
+                      <option value="both">Both Home Screen and Reels</option>
+                    </select>
+                  </label>
 
-                <label className="block text-xs font-medium text-slate-700">
-                  Video Description / Clinical Guidance
-                  <textarea
-                    rows={2}
-                    maxLength={2000}
-                    placeholder="A short clinical summary or description for patient mobile feed"
-                    value={formSecondaryText}
-                    onChange={(event) => setFormSecondaryText(event.target.value)}
-                    className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white p-2.5 text-xs"
-                  />
-                </label>
-              </div>
-            )}
-
-            {/* Media Upload & URL with Live Preview */}
-            {activeTab !== "videos" && <div className="space-y-2">
-              <div className="block text-slate-600 font-medium">
-                <span id="media-section-label">
-                {activeTab === "reviews" ? "Patient Avatar / Result Photo" : "Banner Visual Media"}
-                </span>
-              </div>
-
-              {/* Upload Dropzone */}
-              <div className="border-2 border-dashed border-slate-300 hover:border-teal-500 rounded-xl p-3 bg-slate-50 text-center transition-colors">
-                <input
-                  type="file"
-                  id="media-upload-input"
-                  accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif,image/gif"
-                  onChange={handleFileUpload}
-                  className="sr-only"
-                  disabled={!canUploadMedia || isUploadingFormMedia}
-                  aria-invalid={Boolean(formErrors.media)}
-                  aria-describedby={formErrors.media ? "content-media-error" : undefined}
-                  aria-labelledby="media-section-label"
-                />
-                <label
-                  htmlFor="media-upload-input"
-                  id="media-upload-trigger"
-                  tabIndex={0}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === " ") {
-                      event.preventDefault();
-                      document.getElementById("media-upload-input")?.click();
-                    }
-                  }}
-                  aria-invalid={Boolean(formErrors.media)}
-                  aria-describedby={formErrors.media ? "content-media-error" : undefined}
-                  className="cursor-pointer flex flex-col items-center gap-1.5 rounded-md focus-visible:outline-2 focus-visible:outline-teal-700"
-                >
-                  <UploadCloud size={20} className="text-teal-600" />
-                  <span className="text-xs font-semibold text-slate-700">{isUploadingFormMedia ? "Preparing image…" : canUploadMedia ? "Select image to save with content" : "App media upload permission required"}</span>
-                  <span className="text-[10px] text-slate-400">JPG, PNG, WebP, AVIF, HEIC, HEIF or GIF · 25 MiB max. Drag layers in the live preview to position them.</span>
-                </label>
-              </div>
-              {formErrors.media && <p id="content-media-error" className="text-[11px] text-rose-700" role="alert">{formErrors.media}</p>}
-
-              {/* Or paste URL */}
-              <div>
-                <label htmlFor="content-media-url" className="text-[10px] text-slate-500 block mb-1">Or paste image / media URL:</label>
-                <input
-                  id="content-media-url"
-                  type="url"
-                  className="w-full border border-slate-300 rounded-lg p-1.5 text-xs"
-                  placeholder="https://images.unsplash.com/photo-..."
-                  value={formMediaUrl}
-                  onChange={(e) => { setFormMediaUrl(e.target.value); setFormMediaAssets(undefined); clearFormError("media"); }}
-                />
-              </div>
-
-              {/* Real-time Preview Box */}
-              {formMediaUrl && (
-                <div className="mt-2 p-2 bg-slate-100 rounded-lg border border-slate-200 flex items-center gap-3">
-                  <button type="button" aria-label="View selected media full size" onClick={() => setImageToView({ src: formMediaUrl, alt: "Selected media preview", fileName: "selected-media.jpg", caption: "Selected app media" })} className="h-12 w-16 flex-shrink-0 overflow-hidden rounded bg-slate-800">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={formMediaUrl} alt="Preview" className="h-full w-full object-cover" />
-                  </button>
-                  <div className="flex-1 min-w-0">
-                    <span className="text-[11px] font-semibold text-slate-700 block truncate">Live Media Preview</span>
-                    <span className="text-[10px] text-slate-400">Image loaded and ready</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => { setFormMediaUrl(""); clearFormError("media"); }}
-                    className="text-slate-400 hover:text-rose-600 p-1"
-                    title="Remove image"
-                  >
-                    <X size={14} />
-                  </button>
+                  <label className="block text-xs font-medium text-slate-700">
+                    Video Description / Clinical Guidance
+                    <textarea
+                      rows={2}
+                      maxLength={2000}
+                      placeholder="A short clinical summary or description for patient mobile feed"
+                      value={formSecondaryText}
+                      onChange={(event) => setFormSecondaryText(event.target.value)}
+                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white p-2.5 text-xs"
+                    />
+                  </label>
                 </div>
               )}
-            </div>}
 
-            {/* Tab Specific Extra Fields */}
-            {activeTab === "reviews" && (
-              <div className="space-y-3">
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-slate-600 font-medium mb-1">Rating Score</label>
-                    <select
-                      className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white"
-                      value={formRating}
-                      onChange={(e) => setFormRating(Number(e.target.value))}
-                    >
-                      <option value={5}>★★★★★ (5 Stars)</option>
-                      <option value={4}>★★★★☆ (4 Stars)</option>
-                      <option value={3}>★★★☆☆ (3 Stars)</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-slate-600 font-medium mb-1">Treatment Diagnosed</label>
-                    <input
-                      type="text"
-                      aria-invalid={Boolean(formErrors.cta)}
-                      aria-describedby={formErrors.cta ? "banner-cta-error" : undefined}
-                      className="w-full border border-slate-300 rounded-lg p-2 text-xs"
-                      placeholder="e.g. Stage 2 Receding Hairline"
-                      value={formDetailTag}
-                      onChange={(e) => { setFormDetailTag(e.target.value); clearFormError("cta"); }}
-                    />
-                    {formErrors.cta && <p id="banner-cta-error" className="mt-1 text-[11px] text-rose-700" role="alert">{formErrors.cta}</p>}
-                  </div>
+              {/* Media Upload & URL with Live Preview */}
+              {activeTab !== "videos" && <div className="space-y-2">
+                <div className="block text-slate-600 font-medium">
+                  <span id="media-section-label">
+                    {activeTab === "reviews" ? "Patient Avatar / Result Photo" : "Banner Visual Media"}
+                  </span>
                 </div>
 
-                <div>
-                  <label className="block text-slate-600 font-medium mb-1">Review Comment / Story</label>
-                  <textarea
-                    rows={3}
-                    className="w-full border border-slate-300 rounded-lg p-2 text-xs"
-                    placeholder="Patient testimonial text..."
-                    value={formSecondaryText}
-                    onChange={(e) => setFormSecondaryText(e.target.value)}
-                  />
-                </div>
-                {(formStatus === "Published" || originalItemStatus === "Published") && <label className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-[11px] leading-5 text-amber-900"><input type="checkbox" checked={reviewConsentConfirmed} onChange={(event) => setReviewConsentConfirmed(event.target.checked)} className="mt-1" /><span>I confirm documented patient consent covers publishing this testimonial and its identifying details.</span></label>}
-              </div>
-            )}
-
-            {activeTab === "banners" && (
-              <div className="space-y-2">
-                <div>
-                  <label htmlFor="banner-subtitle" className="block text-slate-600 font-medium mb-1">Subtitle / Supporting Copy</label>
+                {/* Upload Dropzone */}
+                <div className="border-2 border-dashed border-slate-300 hover:border-teal-500 rounded-xl p-3 bg-slate-50 text-center transition-colors">
                   <input
-                    id="banner-subtitle"
-                    type="text"
-                    className="w-full border border-slate-300 rounded-lg p-2 text-xs"
-                    placeholder="e.g. Complete your free 3-minute hair test with scalp analysis"
-                    value={formSecondaryText}
-                    onChange={(e) => setFormSecondaryText(e.target.value)}
+                    type="file"
+                    id="media-upload-input"
+                    accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif,image/gif"
+                    onChange={handleFileUpload}
+                    className="sr-only"
+                    disabled={!canUploadMedia || isUploadingFormMedia}
+                    aria-invalid={Boolean(formErrors.media)}
+                    aria-describedby={formErrors.media ? "content-media-error" : undefined}
+                    aria-labelledby="media-section-label"
+                  />
+                  <label
+                    htmlFor="media-upload-input"
+                    id="media-upload-trigger"
+                    tabIndex={0}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        document.getElementById("media-upload-input")?.click();
+                      }
+                    }}
+                    aria-invalid={Boolean(formErrors.media)}
+                    aria-describedby={formErrors.media ? "content-media-error" : undefined}
+                    className="cursor-pointer flex flex-col items-center gap-1.5 rounded-md focus-visible:outline-2 focus-visible:outline-teal-700"
+                  >
+                    <UploadCloud size={20} className="text-teal-600" />
+                    <span className="text-xs font-semibold text-slate-700">{isUploadingFormMedia ? "Preparing image…" : canUploadMedia ? "Select image to save with content" : "App media upload permission required"}</span>
+                    <span className="text-[10px] text-slate-400">JPG, PNG, WebP, AVIF, HEIC, HEIF or GIF · 25 MiB max. Drag layers in the live preview to position them.</span>
+                  </label>
+                </div>
+                {formErrors.media && <p id="content-media-error" className="text-[11px] text-rose-700" role="alert">{formErrors.media}</p>}
+
+                {/* Or paste URL */}
+                <div>
+                  <label htmlFor="content-media-url" className="text-[10px] text-slate-500 block mb-1">Or paste image / media URL:</label>
+                  <input
+                    id="content-media-url"
+                    type="url"
+                    className="w-full border border-slate-300 rounded-lg p-1.5 text-xs"
+                    placeholder="https://images.unsplash.com/photo-..."
+                    value={formMediaUrl}
+                    onChange={(e) => { setFormMediaUrl(e.target.value); setFormMediaAssets(undefined); clearFormError("media"); }}
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label htmlFor="banner-cta-text" className="block text-slate-600 font-medium mb-1">CTA Button Text</label>
-                    <input
-                      id="banner-cta-text"
-                      type="text"
-                      className="w-full border border-slate-300 rounded-lg p-2 text-xs"
-                      placeholder="e.g. Start Hair Test"
-                      value={formDetailTag}
-                      onChange={(e) => setFormDetailTag(e.target.value)}
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="banner-target-route" className="block text-slate-600 font-medium mb-1">CTA destination</label>
-                    <select id="banner-target-route" aria-invalid={Boolean(formErrors.route)} aria-describedby={formErrors.route ? "banner-route-error" : undefined} className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white" value={formTargetRoute} onChange={(e) => { setFormTargetRoute(e.target.value); clearFormError("route"); }}>
-                      {bannerRoutes.map((route) => <option key={route.path} value={route.path}>{route.label} · {route.path}</option>)}
-                    </select>
-                    {bannerProductLoadError && <p className="mt-1 text-[11px] text-amber-700">Product links are unavailable right now. You can still link to the shop or assessment.</p>}
-                    {formErrors.route && <p id="banner-route-error" className="mt-1 text-[11px] text-rose-700" role="alert">{formErrors.route}</p>}
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <p className="mb-1 block text-slate-600 font-medium">Banner layout</p>
-                  <div className="grid grid-cols-2 gap-2" role="group" aria-label="Banner layout">
-                    <button type="button" data-testid="banner-layout-hero" aria-pressed={formPlacement === "Home hero"} onClick={() => { setFormPlacement("Home hero"); setFormBannerLayers(createDefaultBannerLayers("Home hero")); setFormBannerHeightPercent(34); setFormCtaPosition("below_text"); setFormTitleColor("#19375e"); }} className={`banner-layout-choice${formPlacement === "Home hero" ? " is-selected" : ""}`}>
-                      <span className="banner-layout-thumb banner-layout-thumb--hero"><i /><b /></span><span><strong>Hero banner</strong><small>Top of home screen</small></span>
+
+                {/* Real-time Preview Box */}
+                {formMediaUrl && (
+                  <div className="mt-2 p-2 bg-slate-100 rounded-lg border border-slate-200 flex items-center gap-3">
+                    <button type="button" aria-label="View selected media full size" onClick={() => setImageToView({ src: formMediaUrl, alt: "Selected media preview", fileName: "selected-media.jpg", caption: "Selected app media" })} className="h-12 w-16 flex-shrink-0 overflow-hidden rounded bg-slate-800">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={formMediaUrl} alt="Preview" className="h-full w-full object-cover" />
                     </button>
-                    <button type="button" data-testid="banner-layout-card" aria-pressed={formPlacement === "Home card"} onClick={() => { setFormPlacement("Home card"); setFormBannerLayers(createDefaultBannerLayers("Home card")); setFormBannerHeightPercent(26); setFormCtaPosition("below_text"); setFormTitleColor("#ffffff"); }} className={`banner-layout-choice${formPlacement === "Home card" ? " is-selected" : ""}`}>
-                      <span className="banner-layout-thumb banner-layout-thumb--card"><i /><b /></span><span><strong>Standard banner</strong><small>Compact home card</small></span>
+                    <div className="flex-1 min-w-0">
+                      <span className="text-[11px] font-semibold text-slate-700 block truncate">Live Media Preview</span>
+                      <span className="text-[10px] text-slate-400">Image loaded and ready</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => { setFormMediaUrl(""); clearFormError("media"); }}
+                      className="text-slate-400 hover:text-rose-600 p-1"
+                      title="Remove image"
+                    >
+                      <X size={14} />
                     </button>
                   </div>
-                </div>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div>
-                    <label htmlFor="banner-starts-at" className="block text-slate-600 font-medium mb-1">Show from</label>
-                    <input id="banner-starts-at" type="date" className="w-full border border-slate-300 rounded-lg p-2 text-xs" value={formStartsAt} onChange={(e) => setFormStartsAt(e.target.value)} />
-                  </div>
-                  <div>
-                    <label htmlFor="banner-ends-at" className="block text-slate-600 font-medium mb-1">Hide after</label>
-                    <input id="banner-ends-at" type="date" aria-invalid={Boolean(formErrors.date)} aria-describedby={formErrors.date ? "banner-date-error" : undefined} className="w-full border border-slate-300 rounded-lg p-2 text-xs" value={formEndsAt} onChange={(e) => { setFormEndsAt(e.target.value); clearFormError("date"); }} />
-                    {formErrors.date && <p id="banner-date-error" className="mt-1 text-[11px] text-rose-700" role="alert">{formErrors.date}</p>}
-                  </div>
-                </div>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <label className="block text-slate-600 font-medium">Banner order
-                    <input aria-label="Banner display order" type="number" min={0} max={10000} value={formSortOrder} onChange={(event) => setFormSortOrder(Math.max(0, Math.min(10000, Number(event.target.value) || 0)))} className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs" />
-                  </label>
-                  <label className="block text-slate-600 font-medium">CTA button position
-                    <select value={formCtaPosition} onChange={(event) => { if (event.target.value !== "custom") applyCtaPosition(event.target.value as Exclude<typeof formCtaPosition, "custom">); }} className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs">
-                      <option value="below_text">Below banner text</option><option value="bottom_left">Bottom left</option><option value="bottom_center">Bottom center</option><option value="bottom_right">Bottom right</option>{formCtaPosition === "custom" && <option value="custom" disabled>Custom position</option>}
-                    </select>
-                  </label>
-                </div>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div>
-                    <p className="mb-1.5 font-medium text-slate-600">Content alignment</p>
-                    <div className="grid grid-cols-3 overflow-hidden rounded-lg border border-slate-300 bg-white" role="group" aria-label="Banner content alignment">
-                      {(["left", "center", "right"] as const).map((alignment) => <button key={alignment} type="button" aria-pressed={formContentAlignment === alignment} onClick={() => setFormContentAlignment(alignment)} className={`px-2 py-2 text-xs capitalize ${formContentAlignment === alignment ? "bg-teal-700 font-semibold text-white" : "text-slate-600 hover:bg-slate-50"}`}>{alignment}</button>)}
+                )}
+              </div>}
+
+              {/* Tab Specific Extra Fields */}
+              {activeTab === "reviews" && (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-slate-600 font-medium mb-1">Rating Score</label>
+                      <select
+                        className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white"
+                        value={formRating}
+                        onChange={(e) => setFormRating(Number(e.target.value))}
+                      >
+                        <option value={5}>★★★★★ (5 Stars)</option>
+                        <option value={4}>★★★★☆ (4 Stars)</option>
+                        <option value={3}>★★★☆☆ (3 Stars)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-slate-600 font-medium mb-1">Treatment Diagnosed</label>
+                      <input
+                        type="text"
+                        aria-invalid={Boolean(formErrors.cta)}
+                        aria-describedby={formErrors.cta ? "banner-cta-error" : undefined}
+                        className="w-full border border-slate-300 rounded-lg p-2 text-xs"
+                        placeholder="e.g. Stage 2 Receding Hairline"
+                        value={formDetailTag}
+                        onChange={(e) => { setFormDetailTag(e.target.value); clearFormError("cta"); }}
+                      />
+                      {formErrors.cta && <p id="banner-cta-error" className="mt-1 text-[11px] text-rose-700" role="alert">{formErrors.cta}</p>}
                     </div>
                   </div>
-                  <label className="block text-slate-600 font-medium">Background color
-                    <span className="mt-1.5 flex h-[34px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-2">
-                      <input aria-label="Banner background color" type="color" value={formBackgroundColor} onChange={(event) => setFormBackgroundColor(event.target.value)} className="h-7 w-9 cursor-pointer border-0 bg-transparent p-0" />
-                      <input id="banner-background-color-text" aria-label="Banner background color hex" type="text" pattern="^#[0-9A-Fa-f]{6}$" maxLength={7} value={formBackgroundColor} onChange={(event) => { const value = event.target.value; if (/^#[0-9A-Fa-f]{0,6}$/.test(value)) setFormBackgroundColor(value); }} className="min-w-0 flex-1 border-0 p-0 text-xs uppercase outline-none" />
-                    </span>
-                    {formErrors.background && <span className="mt-1 block text-[11px] text-rose-700" role="alert">{formErrors.background}</span>}
-                  </label>
-                </div>
-                <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 sm:grid-cols-2">
+
                   <div>
-                    <span className="block text-slate-600 font-medium">Title format</span>
-                    <button type="button" aria-pressed={formRichTextTitle} onClick={() => setFormRichTextTitle((current) => !current)} className={`mt-1.5 w-full rounded-lg border px-3 py-2 text-left text-xs font-semibold ${formRichTextTitle ? "border-teal-600 bg-teal-50 text-teal-800" : "border-slate-300 bg-white text-slate-600"}`}>
-                      {formRichTextTitle ? "Rich text title enabled" : "Plain title · click to enable rich text"}
-                    </button>
+                    <label className="block text-slate-600 font-medium mb-1">Review Comment / Story</label>
+                    <textarea
+                      rows={3}
+                      className="w-full border border-slate-300 rounded-lg p-2 text-xs"
+                      placeholder="Patient testimonial text..."
+                      value={formSecondaryText}
+                      onChange={(e) => setFormSecondaryText(e.target.value)}
+                    />
                   </div>
-                  <label className="block text-slate-600 font-medium">Title color
-                    <span className="mt-1.5 flex h-[36px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-2"><input aria-label="Title color" type="color" value={formTitleColor} onChange={(event) => setFormTitleColor(event.target.value)} className="h-7 w-9 cursor-pointer border-0 bg-transparent p-0" /><span className="text-xs font-normal uppercase text-slate-500">{formTitleColor}</span></span>
-                  </label>
-                  {formRichTextTitle && <>
-                    <label className="block text-slate-600 font-medium">Highlight phrase
-                      <input id="banner-title-accent-text" aria-invalid={Boolean(formErrors["title-accent"])} aria-describedby={formErrors["title-accent"] ? "banner-title-accent-error" : undefined} value={formTitleAccentText} onChange={(event) => { setFormTitleAccentText(event.target.value); clearFormError("title-accent"); }} placeholder="Select a phrase already in the title" className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs" />
-                      {formErrors["title-accent"] && <span id="banner-title-accent-error" className="mt-1 block text-[11px] text-rose-700" role="alert">{formErrors["title-accent"]}</span>}
-                    </label>
-                    <label className="block text-slate-600 font-medium">Highlight color
-                      <span className="mt-1.5 flex h-[36px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-2"><input aria-label="Title highlight color" type="color" value={formTitleAccentColor} onChange={(event) => setFormTitleAccentColor(event.target.value)} className="h-7 w-9 cursor-pointer border-0 bg-transparent p-0" /><span className="text-xs font-normal uppercase text-slate-500">{formTitleAccentColor}</span></span>
-                    </label>
-                  </>}
+                  {(formStatus === "Published" || originalItemStatus === "Published") && <label className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-[11px] leading-5 text-amber-900"><input type="checkbox" checked={reviewConsentConfirmed} onChange={(event) => setReviewConsentConfirmed(event.target.checked)} className="mt-1" /><span>I confirm documented patient consent covers publishing this testimonial and its identifying details.</span></label>}
                 </div>
-                <div>
-                  <label htmlFor="banner-coupon-code" className="block text-slate-600 font-medium mb-1">Feature an existing coupon <span className="font-normal text-slate-400">(create and edit coupons in Commerce)</span></label>
-                  <select id="banner-coupon-code" className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white" value={formOfferCode} onChange={(e) => setFormOfferCode(e.target.value)}>
-                    <option value="">No offer attached</option>
-                    {availableOffers.filter((offer) => offer.status === "Active").map((offer) => <option key={offer.id} value={offer.code}>{offer.code} · {offer.discountType === "percent" ? `${offer.discountValue}% off` : `₹${offer.discountValue} off`}</option>)}
-                  </select>
+              )}
+
+              {activeTab === "banners" && (
+                <div className="space-y-2">
+                  <div>
+                    <label htmlFor="banner-subtitle" className="block text-slate-600 font-medium mb-1">Subtitle / Supporting Copy</label>
+                    <input
+                      id="banner-subtitle"
+                      type="text"
+                      className="w-full border border-slate-300 rounded-lg p-2 text-xs"
+                      placeholder="e.g. Complete your free 3-minute hair test with scalp analysis"
+                      value={formSecondaryText}
+                      onChange={(e) => setFormSecondaryText(e.target.value)}
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label htmlFor="banner-cta-text" className="block text-slate-600 font-medium mb-1">CTA Button Text</label>
+                      <input
+                        id="banner-cta-text"
+                        type="text"
+                        className="w-full border border-slate-300 rounded-lg p-2 text-xs"
+                        placeholder="e.g. Start Hair Test"
+                        value={formDetailTag}
+                        onChange={(e) => setFormDetailTag(e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="banner-target-route" className="block text-slate-600 font-medium mb-1">CTA destination</label>
+                      <select id="banner-target-route" aria-invalid={Boolean(formErrors.route)} aria-describedby={formErrors.route ? "banner-route-error" : undefined} className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white" value={formTargetRoute} onChange={(e) => { setFormTargetRoute(e.target.value); clearFormError("route"); }}>
+                        {bannerRoutes.map((route) => <option key={route.path} value={route.path}>{route.label} · {route.path}</option>)}
+                      </select>
+                      {bannerProductLoadError && <p className="mt-1 text-[11px] text-amber-700">Product links are unavailable right now. You can still link to the shop or assessment.</p>}
+                      {formErrors.route && <p id="banner-route-error" className="mt-1 text-[11px] text-rose-700" role="alert">{formErrors.route}</p>}
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <p className="mb-1 block text-slate-600 font-medium">Banner layout</p>
+                    <div className="grid grid-cols-2 gap-2" role="group" aria-label="Banner layout">
+                      <button type="button" data-testid="banner-layout-hero" aria-pressed={formPlacement === "Home hero"} onClick={() => { setFormPlacement("Home hero"); setFormBannerLayers(createDefaultBannerLayers("Home hero")); setFormBannerHeightPercent(34); setFormCtaPosition("below_text"); setFormTitleColor("#19375e"); }} className={`banner-layout-choice${formPlacement === "Home hero" ? " is-selected" : ""}`}>
+                        <span className="banner-layout-thumb banner-layout-thumb--hero"><i /><b /></span><span><strong>Hero banner</strong><small>Top of home screen</small></span>
+                      </button>
+                      <button type="button" data-testid="banner-layout-card" aria-pressed={formPlacement === "Home card"} onClick={() => { setFormPlacement("Home card"); setFormBannerLayers(createDefaultBannerLayers("Home card")); setFormBannerHeightPercent(26); setFormCtaPosition("below_text"); setFormTitleColor("#ffffff"); }} className={`banner-layout-choice${formPlacement === "Home card" ? " is-selected" : ""}`}>
+                        <span className="banner-layout-thumb banner-layout-thumb--card"><i /><b /></span><span><strong>Standard banner</strong><small>Compact home card</small></span>
+                      </button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="banner-starts-at" className="block text-slate-600 font-medium mb-1">Show from</label>
+                      <input id="banner-starts-at" type="date" className="w-full border border-slate-300 rounded-lg p-2 text-xs" value={formStartsAt} onChange={(e) => setFormStartsAt(e.target.value)} />
+                    </div>
+                    <div>
+                      <label htmlFor="banner-ends-at" className="block text-slate-600 font-medium mb-1">Hide after</label>
+                      <input id="banner-ends-at" type="date" aria-invalid={Boolean(formErrors.date)} aria-describedby={formErrors.date ? "banner-date-error" : undefined} className="w-full border border-slate-300 rounded-lg p-2 text-xs" value={formEndsAt} onChange={(e) => { setFormEndsAt(e.target.value); clearFormError("date"); }} />
+                      {formErrors.date && <p id="banner-date-error" className="mt-1 text-[11px] text-rose-700" role="alert">{formErrors.date}</p>}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <label className="block text-slate-600 font-medium">Banner order
+                      <input aria-label="Banner display order" type="number" min={0} max={10000} value={formSortOrder} onChange={(event) => setFormSortOrder(Math.max(0, Math.min(10000, Number(event.target.value) || 0)))} className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs" />
+                    </label>
+                    <label className="block text-slate-600 font-medium">CTA button position
+                      <select value={formCtaPosition} onChange={(event) => { if (event.target.value !== "custom") applyCtaPosition(event.target.value as Exclude<typeof formCtaPosition, "custom">); }} className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs">
+                        <option value="below_text">Below banner text</option><option value="bottom_left">Bottom left</option><option value="bottom_center">Bottom center</option><option value="bottom_right">Bottom right</option>{formCtaPosition === "custom" && <option value="custom" disabled>Custom position</option>}
+                      </select>
+                    </label>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <p className="mb-1.5 font-medium text-slate-600">Content alignment</p>
+                      <div className="grid grid-cols-3 overflow-hidden rounded-lg border border-slate-300 bg-white" role="group" aria-label="Banner content alignment">
+                        {(["left", "center", "right"] as const).map((alignment) => <button key={alignment} type="button" aria-pressed={formContentAlignment === alignment} onClick={() => setFormContentAlignment(alignment)} className={`px-2 py-2 text-xs capitalize ${formContentAlignment === alignment ? "bg-teal-700 font-semibold text-white" : "text-slate-600 hover:bg-slate-50"}`}>{alignment}</button>)}
+                      </div>
+                    </div>
+                    <label className="block text-slate-600 font-medium">Background color
+                      <span className="mt-1.5 flex h-[34px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-2">
+                        <input aria-label="Banner background color" type="color" value={formBackgroundColor} onChange={(event) => setFormBackgroundColor(event.target.value)} className="h-7 w-9 cursor-pointer border-0 bg-transparent p-0" />
+                        <input id="banner-background-color-text" aria-label="Banner background color hex" type="text" pattern="^#[0-9A-Fa-f]{6}$" maxLength={7} value={formBackgroundColor} onChange={(event) => { const value = event.target.value; if (/^#[0-9A-Fa-f]{0,6}$/.test(value)) setFormBackgroundColor(value); }} className="min-w-0 flex-1 border-0 p-0 text-xs uppercase outline-none" />
+                      </span>
+                      {formErrors.background && <span className="mt-1 block text-[11px] text-rose-700" role="alert">{formErrors.background}</span>}
+                    </label>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 sm:grid-cols-2">
+                    <div>
+                      <span className="block text-slate-600 font-medium">Title format</span>
+                      <button type="button" aria-pressed={formRichTextTitle} onClick={() => setFormRichTextTitle((current) => !current)} className={`mt-1.5 w-full rounded-lg border px-3 py-2 text-left text-xs font-semibold ${formRichTextTitle ? "border-teal-600 bg-teal-50 text-teal-800" : "border-slate-300 bg-white text-slate-600"}`}>
+                        {formRichTextTitle ? "Rich text title enabled" : "Plain title · click to enable rich text"}
+                      </button>
+                    </div>
+                    <label className="block text-slate-600 font-medium">Title color
+                      <span className="mt-1.5 flex h-[36px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-2"><input aria-label="Title color" type="color" value={formTitleColor} onChange={(event) => setFormTitleColor(event.target.value)} className="h-7 w-9 cursor-pointer border-0 bg-transparent p-0" /><span className="text-xs font-normal uppercase text-slate-500">{formTitleColor}</span></span>
+                    </label>
+                    {formRichTextTitle && <>
+                      <label className="block text-slate-600 font-medium">Highlight phrase
+                        <input id="banner-title-accent-text" aria-invalid={Boolean(formErrors["title-accent"])} aria-describedby={formErrors["title-accent"] ? "banner-title-accent-error" : undefined} value={formTitleAccentText} onChange={(event) => { setFormTitleAccentText(event.target.value); clearFormError("title-accent"); }} placeholder="Select a phrase already in the title" className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs" />
+                        {formErrors["title-accent"] && <span id="banner-title-accent-error" className="mt-1 block text-[11px] text-rose-700" role="alert">{formErrors["title-accent"]}</span>}
+                      </label>
+                      <label className="block text-slate-600 font-medium">Highlight color
+                        <span className="mt-1.5 flex h-[36px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-2"><input aria-label="Title highlight color" type="color" value={formTitleAccentColor} onChange={(event) => setFormTitleAccentColor(event.target.value)} className="h-7 w-9 cursor-pointer border-0 bg-transparent p-0" /><span className="text-xs font-normal uppercase text-slate-500">{formTitleAccentColor}</span></span>
+                      </label>
+                    </>}
+                  </div>
+                  <div>
+                    <label htmlFor="banner-coupon-code" className="block text-slate-600 font-medium mb-1">Feature an existing coupon <span className="font-normal text-slate-400">(create and edit coupons in Commerce)</span></label>
+                    <select id="banner-coupon-code" className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white" value={formOfferCode} onChange={(e) => setFormOfferCode(e.target.value)}>
+                      <option value="">No offer attached</option>
+                      {availableOffers.filter((offer) => offer.status === "Active").map((offer) => <option key={offer.id} value={offer.code}>{offer.code} · {offer.discountType === "percent" ? `${offer.discountValue}% off` : `₹${offer.discountValue} off`}</option>)}
+                    </select>
+                  </div>
                 </div>
-              </div>
-            )}
-          </div>
-          {activeTab === "banners" && <BannerPreviewEditor
-            placement={formPlacement}
-            layers={formBannerLayers}
-            onLayersChange={handleBannerLayersChange}
-            onResetLayout={resetBannerLayout}
-            title={formTitle}
-            subtitle={formSecondaryText}
-            badge={formCategory}
-            cta={formDetailTag}
-            richTextTitle={formRichTextTitle}
-            titleColor={formTitleColor}
-            titleAccentText={formTitleAccentText}
-            titleAccentColor={formTitleAccentColor}
-            backgroundColor={formBackgroundColor}
-            heightPercent={formBannerHeightPercent}
-            onHeightPercentChange={setFormBannerHeightPercent}
-            contentAlignment={formContentAlignment}
-            imageUrl={formMediaUrl}
-            previewDevice={previewDevice}
-            onPreviewDeviceChange={setPreviewDevice}
-          />}
+              )}
+            </div>
+            {activeTab === "banners" && <BannerPreviewEditor
+              placement={formPlacement}
+              layers={formBannerLayers}
+              onLayersChange={handleBannerLayersChange}
+              onResetLayout={resetBannerLayout}
+              title={formTitle}
+              subtitle={formSecondaryText}
+              badge={formCategory}
+              cta={formDetailTag}
+              richTextTitle={formRichTextTitle}
+              titleColor={formTitleColor}
+              titleAccentText={formTitleAccentText}
+              titleAccentColor={formTitleAccentColor}
+              backgroundColor={formBackgroundColor}
+              heightPercent={formBannerHeightPercent}
+              onHeightPercentChange={setFormBannerHeightPercent}
+              contentAlignment={formContentAlignment}
+              imageUrl={formMediaUrl}
+              previewDevice={previewDevice}
+              onPreviewDeviceChange={setPreviewDevice}
+            />}
           </div>
         </Modal>
       )}

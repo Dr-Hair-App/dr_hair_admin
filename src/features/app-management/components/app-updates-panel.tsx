@@ -86,9 +86,15 @@ export function AppUpdatesPanel({ onToast, onAudit }: { onToast: (message: strin
     const controller = new AbortController();
     fetch("/api/admin/releases", { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
-        const payload = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(payload?.message || "Release policies could not be loaded.");
-        const items: ApiPolicy[] = Array.isArray(payload?.data?.items) ? payload.data.items : [];
+        const payloadValue: unknown = await response.json().catch(() => ({}));
+        const payload = payloadValue && typeof payloadValue === "object" && !Array.isArray(payloadValue)
+          ? (payloadValue as Record<string, unknown>)
+          : {};
+        if (!response.ok) throw new Error(typeof payload.message === "string" ? payload.message : "Release policies could not be loaded.");
+        const dataObj = payload.data && typeof payload.data === "object" && !Array.isArray(payload.data)
+          ? (payload.data as Record<string, unknown>)
+          : null;
+        const items: ApiPolicy[] = Array.isArray(dataObj?.items) ? (dataObj.items as ApiPolicy[]) : [];
         setPolicies((current) => {
           const next = { ...current };
           for (const item of items) {
@@ -130,10 +136,18 @@ export function AppUpdatesPanel({ onToast, onAudit }: { onToast: (message: strin
           downloadUrl: policy.storeUrl, updateMessage: policy.updateMessage, releaseNotes: policy.releaseNotes,
         }),
       });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok || payload?.status === "error") throw new Error(payload?.message || "Release policy could not be saved.");
-      const saved = payload?.data?.data && typeof payload.data.data === "object" ? payload.data.data : payload?.data;
-      setPolicies((current) => ({ ...current, [platform]: saved && typeof saved === "object" ? toPolicy(saved) : policy }));
+      const payloadValue: unknown = await response.json().catch(() => ({}));
+      const payload = payloadValue && typeof payloadValue === "object" && !Array.isArray(payloadValue)
+        ? (payloadValue as Record<string, unknown>)
+        : {};
+      if (!response.ok || payload.status === "error") throw new Error(typeof payload.message === "string" ? payload.message : "Release policy could not be saved.");
+      const outerData = payload.data && typeof payload.data === "object" && !Array.isArray(payload.data)
+        ? (payload.data as Record<string, unknown>)
+        : null;
+      const saved = outerData?.data && typeof outerData.data === "object" && !Array.isArray(outerData.data)
+        ? (outerData.data as ApiPolicy)
+        : (outerData as ApiPolicy | null);
+      setPolicies((current) => ({ ...current, [platform]: saved ? toPolicy(saved) : policy }));
       const target = `${platform === "android" ? "Android" : "iOS"} ${policy.mode} update · minimum ${policy.minimumVersion} (${policy.minimumBuild})`;
       onAudit(policy.scheduledAt ? "scheduled app release policy" : "updated app release policy", target);
       onToast(policy.enabled ? policy.scheduledAt ? `${platform === "android" ? "Android" : "iOS"} update policy scheduled.` : `${platform === "android" ? "Android" : "iOS"} update policy saved.` : `${platform === "android" ? "Android" : "iOS"} update policy disabled.`);

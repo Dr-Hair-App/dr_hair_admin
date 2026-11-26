@@ -458,6 +458,7 @@ export function AdminApplication({
             key={`${selectedPatientId}:${selectedAssessmentRef}`}
             patientId={selectedPatientId}
             referenceNo={selectedAssessmentRef}
+            role={role}
             permissions={permissions}
             onToast={showToast}
             onAudit={recordAudit}

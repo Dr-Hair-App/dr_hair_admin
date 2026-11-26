@@ -47,12 +47,17 @@ export function AppManagement({
   const [activeTab, setActiveTab] = useState<AppManagementTab>(availableTabs[0]?.id ?? "content");
   const [coupons, setCoupons] = useState<CouponRecord[]>([]);
   useEffect(() => {
+    if (activeTab !== "home" && activeTab !== "notifications") return;
     const controller = new AbortController();
     fetch("/api/admin/coupons", { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
-        const body = await response.json().catch(() => ({}));
-        if (!response.ok) return;
-        const items = body?.data?.coupons || body?.data;
+        const bodyValue: unknown = await response.json().catch(() => ({}));
+        if (!response.ok || !bodyValue || typeof bodyValue !== "object" || Array.isArray(bodyValue)) return;
+        const body = bodyValue as Record<string, unknown>;
+        const dataObj = body.data && typeof body.data === "object" && !Array.isArray(body.data)
+          ? (body.data as Record<string, unknown>)
+          : null;
+        const items = dataObj?.coupons ?? body.data;
         if (!Array.isArray(items)) return;
         setCoupons(items.map((raw: Record<string, unknown>) => {
           const rawStatus = String(raw.status || "active").toLowerCase();
@@ -73,7 +78,7 @@ export function AppManagement({
       })
       .catch(() => {});
     return () => controller.abort();
-  }, []);
+  }, [activeTab]);
   const resolvedTab = availableTabs.some((tab) => tab.id === activeTab) ? activeTab : availableTabs[0]?.id;
 
   const selectedMeta = tabMeta.find((tab) => tab.id === resolvedTab);

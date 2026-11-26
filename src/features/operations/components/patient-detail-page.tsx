@@ -156,6 +156,9 @@ export function PatientDetailPage({ patientId, role, permissions, onToast, onAud
   const [catalogError, setCatalogError] = useState("");
   const [reloadCatalog, setReloadCatalog] = useState(0);
   const canWrite = role === "super-admin";
+  const canEditPatients = canWrite || permissions.includes("patients.edit");
+  const canEditCarePlans = canWrite || permissions.includes("care-plans.edit");
+  const canReviewProgress = canWrite || permissions.includes("progress.review") || permissions.includes("care-plans.edit");
   const canUploadReports = canWrite || permissions.includes("documents.upload") || permissions.includes("reports.approve") || permissions.includes("hair-tests.upload");
   const canShareReports = canWrite || permissions.includes("documents.share") || permissions.includes("reports.share");
 
@@ -241,15 +244,24 @@ export function PatientDetailPage({ patientId, role, permissions, onToast, onAud
   }, [loadPatient]);
 
   const saveProfile = async () => {
-    if (!canWrite || !details) return;
+    if (!canEditPatients || !details) return;
     setProfileValidationAttempted(true);
     if (!String(profile.name ?? "").trim()) {
       onToast("Patient name is required.");
       return;
     }
+    const rawAge = profile.age == null ? "" : String(profile.age).trim();
+    let parsedAge: number | null = null;
+    if (rawAge !== "") {
+      parsedAge = Number(rawAge);
+      if (!Number.isInteger(parsedAge) || parsedAge < 1 || parsedAge > 120) {
+        onToast("Enter a valid patient age between 1 and 120.");
+        return;
+      }
+    }
     setSavingProfile(true);
     try {
-      const body = { name: String(profile.name).trim(), age: profile.age == null ? null : Number(profile.age), gender: profile.gender || null, city: profile.city || null, occupation: profile.occupation || null };
+      const body = { name: String(profile.name).trim(), age: parsedAge, gender: profile.gender || null, city: profile.city || null, occupation: profile.occupation || null };
       const response = await fetch(`/api/admin/users/${encodeURIComponent(patientId)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store" });
       const result: unknown = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(messageFrom(result, "Patient profile could not be saved."));
@@ -265,10 +277,11 @@ export function PatientDetailPage({ patientId, role, permissions, onToast, onAud
   };
 
   const openTreatmentBuilder = () => {
+    setEditingCarePlan(null);
     setMedicineSearch("");
     setMedications([]);
     setTreatmentInstructions("");
-    setDoctorName("");
+    setDoctorName("Dr. Jai Bansal");
     setNextReviewDate("");
     setSafetyReviewed(false);
     setTreatmentOpen(true);
@@ -293,7 +306,7 @@ export function PatientDetailPage({ patientId, role, permissions, onToast, onAud
   };
 
   const saveCareSuggestion = async (kind: "medicine" | "routine" | "diet", payload: Partial<Pick<Treatment, "treatment_name" | "duration" | "instructions" | "doctor_name" | "next_review_date" | "medications" | "routine_steps" | "diet_meals">>) => {
-    if (!canWrite || !selectedAssessment) {
+    if (!canEditCarePlans || !selectedAssessment) {
       onToast("Select a patient assessment before adding a suggestion.");
       return;
     }
@@ -324,7 +337,7 @@ export function PatientDetailPage({ patientId, role, permissions, onToast, onAud
 
   const savePatientFoodSchedule = async (removeId?: string, target: Treatment | null = dietScheduleEditor, editingId: string | null = editingFoodId) => {
     const assessmentReference = target?.reference_no || selectedAssessment;
-    if (!canWrite || !assessmentReference || !details) {
+    if (!canEditCarePlans || !assessmentReference || !details) {
       return;
     }
     const existing = target?.patient_diet_suggestions ?? [];
@@ -361,7 +374,7 @@ export function PatientDetailPage({ patientId, role, permissions, onToast, onAud
   };
 
   const withdrawCarePlan = async () => {
-    if (!withdrawalTarget || !canWrite) return;
+    if (!withdrawalTarget || !canEditCarePlans) return;
     if (withdrawalReason.trim().length < 5) {
       onToast("Add a short reason before withdrawing this plan.");
       return;
@@ -579,7 +592,11 @@ export function PatientDetailPage({ patientId, role, permissions, onToast, onAud
   };
 
   const submitCheckInReview = async () => {
-    if (!reviewingCheckIn) return;
+    if (!reviewingCheckIn || !canReviewProgress) return;
+    if (!reviewNote.trim()) {
+      onToast("Enter a clinician observation before saving.");
+      return;
+    }
     setSavingReview(true);
     try {
       const response = await fetch(`/api/admin/users/${encodeURIComponent(patientId)}/progress-checkins/${encodeURIComponent(reviewingCheckIn.id)}`, {
@@ -668,7 +685,7 @@ export function PatientDetailPage({ patientId, role, permissions, onToast, onAud
     )}
     {!canWrite && <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900"><LockKeyhole size={15} className="mt-0.5 shrink-0" />This account can view patient records. Additional report upload or care edit permissions may be required for those actions.</div>}
 
-    <div className="grid min-w-0 grid-cols-1 items-start gap-5 md:grid-cols-[minmax(245px,0.82fr)_minmax(0,1.45fr)]">
+    <div className="grid min-w-0 grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(320px,0.95fr)_minmax(0,1.35fr)]">
       <div className="min-w-0 space-y-5">
         <section className="patient-identity-card overflow-hidden rounded-[24px] border border-slate-200 bg-white shadow-sm">
           <div className="h-1.5 bg-gradient-to-r from-teal-500 via-cyan-500 to-blue-600" />
@@ -678,7 +695,7 @@ export function PatientDetailPage({ patientId, role, permissions, onToast, onAud
                 {patient.profile_url?.startsWith("https://") ? <button type="button" className="shrink-0 rounded-[20px] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-teal-200" aria-label="View patient profile photo full size" onClick={() => setImageToView({ src: patient.profile_url!, alt: `${patient.name} profile photo`, fileName: `${patientCode}-profile.jpg` })}><Image src={patient.profile_url} alt="" width={68} height={68} unoptimized className="h-[68px] w-[68px] rounded-[20px] object-cover ring-4 ring-teal-50" /></button> : <div className="grid h-[68px] w-[68px] shrink-0 place-items-center rounded-[20px] bg-[#E9F5F4] text-xl font-bold text-[#0F766E] ring-4 ring-teal-50">{initials || <UserRound size={25} />}</div>}
                 <div className="min-w-0"><span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-teal-800"><ShieldCheck size={11} />Patient</span><h2 className="mt-1.5 break-words text-xl font-bold leading-tight tracking-tight text-[#1A365D]">{patient.name}</h2><div className="mt-1 flex items-center gap-1.5 text-xs text-slate-500"><span>Patient ID</span><span className="font-mono font-semibold text-slate-700">{patientCode}</span><button type="button" className="grid h-6 w-6 place-items-center rounded-md text-slate-400 transition hover:bg-teal-50 hover:text-teal-700" title="Copy patient ID" aria-label="Copy patient ID" onClick={() => { void navigator.clipboard.writeText(patientCode).then(() => onToast("Patient ID copied.")).catch(() => onToast("Could not copy patient ID.")); }}><Copy size={13} /></button></div></div>
               </div>
-              {canWrite && <button type="button" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 text-slate-500 transition hover:border-teal-300 hover:text-teal-700" aria-label="Edit patient profile" title="Edit patient profile" onClick={() => { setProfile(patient); setProfileValidationAttempted(false); setEditOpen(true); }}><Pencil size={16} /></button>}
+              {canEditPatients && <button type="button" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 text-slate-500 transition hover:border-teal-300 hover:text-teal-700" aria-label="Edit patient profile" title="Edit patient profile" onClick={() => { setProfile(patient); setProfileValidationAttempted(false); setEditOpen(true); }}><Pencil size={16} /></button>}
             </div>
 
             <div className="mt-6 space-y-4 border-y border-slate-100 py-4">
@@ -763,9 +780,9 @@ export function PatientDetailPage({ patientId, role, permissions, onToast, onAud
         </section>
 
         <section className="min-w-0 rounded-[24px] border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <SectionHeading icon={<Pill size={17} />} title="Treatment history" subtitle="Medication plans previously shared with this patient." />
-            {canWrite && <button type="button" className="button button-primary w-full sm:w-auto" disabled={!details.assessments.length} onClick={openTreatmentBuilder}><Plus size={15} />Add medication</button>}
+            {canEditCarePlans && <button type="button" className="button button-primary shrink-0 w-full sm:w-auto" disabled={!details.assessments.length} onClick={openTreatmentBuilder}><Plus size={15} />Add medication</button>}
           </div>
           {!details.assessments.length && <p className="mt-4 rounded-xl bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">A suggestion needs a patient assessment first.</p>}
           {details.treatments.some((treatment) => (treatment.medications?.length ?? 0) > 0 || (!treatment.routine_steps?.length && !treatment.diet_meals?.length && treatment.treatment_name.toLowerCase().includes("medication"))) ? <div className="mt-4 space-y-3">
@@ -777,79 +794,79 @@ export function PatientDetailPage({ patientId, role, permissions, onToast, onAud
           </div> : <EmptyState icon={<Pill size={20} />} title="No medication history" detail="Medication suggestions saved for this patient will appear here." />}
         </section>
         <section className="min-w-0 rounded-[24px] border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"><SectionHeading icon={<ClipboardList size={17} />} title="Daily routine" subtitle="Selected care steps from this patient's saved plans." />{canWrite && <button type="button" className="button button-secondary w-full sm:w-auto" disabled={!details.assessments.length} onClick={openRoutineBuilder}><Plus size={14} />Add routine</button>}</div>
+          <div className="flex flex-wrap items-start justify-between gap-3"><SectionHeading icon={<ClipboardList size={17} />} title="Daily routine" subtitle="Selected care steps from this patient's saved plans." />{canEditCarePlans && <button type="button" className="button button-secondary shrink-0 w-full sm:w-auto" disabled={!details.assessments.length} onClick={() => openRoutineBuilder()}><Plus size={14} />Add routine</button>}</div>
           {savedRoutineSteps.length ? <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">{savedRoutineSteps.map(({ treatment, step, index }) => {
             const option = routineOptions.find((item) => item.title === step.title);
-            return <article key={`${treatment.id}-${step.title}-${index}`} className="flex min-w-0 items-center gap-3 rounded-2xl border border-slate-100 bg-[#FAFBFD] p-3"><CareArtwork kind={option?.art ?? "scalp"} className="h-[56px] w-[66px] shrink-0 rounded-xl" /><div className="min-w-0 flex-1"><p className="text-xs font-semibold text-[#1A365D]">{step.title}</p><p className="mt-1 text-[10px] leading-4 text-slate-500">{[step.time_of_day, step.category, step.subtitle].filter(Boolean).join(" · ")}</p><p className="mt-1 text-[9px] text-slate-400">{treatment.treatment_name} · Updated {formatDate(treatment.updated_at || treatment.date)}</p>{treatment.status === "withdrawn" && <p className="mt-1 text-[10px] font-semibold text-amber-700">Withdrawn · {treatment.withdrawn_reason || "No reason provided"}</p>}</div>{index === 0 && canWrite && treatment.status !== "withdrawn" && <div className="flex shrink-0 flex-col gap-1"><button type="button" className="rounded-lg p-2 text-slate-500 hover:bg-white hover:text-teal-700" aria-label={`Edit ${treatment.treatment_name}`} onClick={() => openRoutineBuilder(treatment)}><Pencil size={14} /></button><button type="button" className="rounded-lg p-2 text-slate-500 hover:bg-rose-50 hover:text-rose-700" aria-label={`Withdraw ${treatment.treatment_name}`} onClick={() => { setWithdrawalTarget(treatment); setWithdrawalReason(""); }}><Trash2 size={14} /></button></div>}</article>;
+            return <article key={`${treatment.id}-${step.title}-${index}`} className="flex min-w-0 items-center gap-3 rounded-2xl border border-slate-100 bg-[#FAFBFD] p-3"><CareArtwork kind={option?.art ?? "scalp"} className="h-[56px] w-[66px] shrink-0 rounded-xl" /><div className="min-w-0 flex-1"><p className="text-xs font-semibold text-[#1A365D]">{step.title}</p><p className="mt-1 text-[10px] leading-4 text-slate-500">{[step.time_of_day, step.category, step.subtitle].filter(Boolean).join(" · ")}</p><p className="mt-1 text-[9px] text-slate-400">{treatment.treatment_name} · Updated {formatDate(treatment.updated_at || treatment.date)}</p>{treatment.status === "withdrawn" && <p className="mt-1 text-[10px] font-semibold text-amber-700">Withdrawn · {treatment.withdrawn_reason || "No reason provided"}</p>}</div>{index === 0 && canEditCarePlans && treatment.status !== "withdrawn" && <div className="flex shrink-0 flex-col gap-1"><button type="button" className="rounded-lg p-2 text-slate-500 hover:bg-white hover:text-teal-700" aria-label={`Edit ${treatment.treatment_name}`} onClick={() => openRoutineBuilder(treatment)}><Pencil size={14} /></button><button type="button" className="rounded-lg p-2 text-slate-500 hover:bg-rose-50 hover:text-rose-700" aria-label={`Withdraw ${treatment.treatment_name}`} onClick={() => { setWithdrawalTarget(treatment); setWithdrawalReason(""); }}><Trash2 size={14} /></button></div>}</article>;
           })}</div> : <EmptyState icon={<ClipboardList size={19} />} title="No routine suggestions yet" detail="Create separate morning, evening or weekly care steps for the patient." />}
         </section>
 
         <section className="min-w-0 rounded-[24px] border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"><SectionHeading icon={<FileCheck2 size={17} />} title="Diet suggestions" subtitle="Clinician meal guidance and patient-selected food schedules." />{canWrite && <div className="flex flex-col gap-2 sm:flex-row"><button type="button" className="button button-secondary w-full sm:w-auto" disabled={!details.assessments.length} onClick={openDietBuilder}><Plus size={14} />Add diet suggestion</button><button type="button" className="button button-secondary w-full sm:w-auto" disabled={!details.assessments.length} onClick={() => { const plan = details.treatments.find((item) => item.patient_diet_suggestions?.length && item.status !== "withdrawn") ?? null; setDietScheduleEditor(plan); setDietScheduleOpen(true); setEditingFoodId(null); setFoodName(""); setFoodFrequency("daily"); setFoodWeekdays([1, 3, 5]); }}><Plus size={14} />Add patient food schedule</button></div>}</div>
+          <div className="flex flex-col gap-3"><SectionHeading icon={<FileCheck2 size={17} />} title="Diet suggestions" subtitle="Clinician meal guidance and patient-selected food schedules." />{canEditCarePlans && <div className="flex flex-wrap gap-2"><button type="button" className="button button-secondary w-full sm:w-auto" disabled={!details.assessments.length} onClick={() => openDietBuilder()}><Plus size={14} />Add diet suggestion</button><button type="button" className="button button-secondary w-full sm:w-auto" disabled={!details.assessments.length} onClick={() => { const plan = details.treatments.find((item) => item.patient_diet_suggestions?.length && item.status !== "withdrawn") ?? null; setDietScheduleEditor(plan); setDietScheduleOpen(true); setEditingFoodId(null); setFoodName(""); setFoodFrequency("daily"); setFoodWeekdays([1, 3, 5]); }}><Plus size={14} />Add patient food schedule</button></div>}</div>
           {savedDietMeals.length ? <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">{savedDietMeals.map(({ treatment, meal, index }) => {
             const option = dietOptions.find((item) => item.name === meal.name);
-            return <article key={`${treatment.id}-${meal.type}-${meal.name}-${index}`} className="flex min-w-0 items-center gap-3 rounded-2xl border border-slate-100 bg-[#FAFBFD] p-3"><CareArtwork kind={option?.art ?? (meal.type.toLowerCase() === "snack" ? "snack" : "lunch")} className="h-[56px] w-[66px] shrink-0 rounded-xl" /><div className="min-w-0 flex-1"><p className="text-[10px] font-bold uppercase tracking-wide text-teal-700">{meal.type}</p><p className="mt-0.5 text-xs font-semibold text-[#1A365D]">{meal.name}</p><p className="mt-1 text-[10px] leading-4 text-slate-500">{[meal.nutrients, meal.benefit].filter(Boolean).join(" · ")}</p><p className="mt-1 text-[9px] text-slate-400">{treatment.treatment_name} · Updated {formatDate(treatment.updated_at || treatment.date)}</p>{treatment.status === "withdrawn" && <p className="mt-1 text-[10px] font-semibold text-amber-700">Withdrawn · {treatment.withdrawn_reason || "No reason provided"}</p>}</div>{index === 0 && canWrite && treatment.status !== "withdrawn" && <div className="flex shrink-0 flex-col gap-1"><button type="button" className="rounded-lg p-2 text-slate-500 hover:bg-white hover:text-teal-700" aria-label={`Edit ${treatment.treatment_name}`} onClick={() => openDietBuilder(treatment)}><Pencil size={14} /></button><button type="button" className="rounded-lg p-2 text-slate-500 hover:bg-rose-50 hover:text-rose-700" aria-label={`Withdraw ${treatment.treatment_name}`} onClick={() => { setWithdrawalTarget(treatment); setWithdrawalReason(""); }}><Trash2 size={14} /></button></div>}</article>;
+            return <article key={`${treatment.id}-${meal.type}-${meal.name}-${index}`} className="flex min-w-0 items-center gap-3 rounded-2xl border border-slate-100 bg-[#FAFBFD] p-3"><CareArtwork kind={option?.art ?? (meal.type.toLowerCase() === "snack" ? "snack" : "lunch")} className="h-[56px] w-[66px] shrink-0 rounded-xl" /><div className="min-w-0 flex-1"><p className="text-[10px] font-bold uppercase tracking-wide text-teal-700">{meal.type}</p><p className="mt-0.5 text-xs font-semibold text-[#1A365D]">{meal.name}</p><p className="mt-1 text-[10px] leading-4 text-slate-500">{[meal.nutrients, meal.benefit].filter(Boolean).join(" · ")}</p><p className="mt-1 text-[9px] text-slate-400">{treatment.treatment_name} · Updated {formatDate(treatment.updated_at || treatment.date)}</p>{treatment.status === "withdrawn" && <p className="mt-1 text-[10px] font-semibold text-amber-700">Withdrawn · {treatment.withdrawn_reason || "No reason provided"}</p>}</div>{index === 0 && canEditCarePlans && treatment.status !== "withdrawn" && <div className="flex shrink-0 flex-col gap-1"><button type="button" className="rounded-lg p-2 text-slate-500 hover:bg-white hover:text-teal-700" aria-label={`Edit ${treatment.treatment_name}`} onClick={() => openDietBuilder(treatment)}><Pencil size={14} /></button><button type="button" className="rounded-lg p-2 text-slate-500 hover:bg-rose-50 hover:text-rose-700" aria-label={`Withdraw ${treatment.treatment_name}`} onClick={() => { setWithdrawalTarget(treatment); setWithdrawalReason(""); }}><Trash2 size={14} /></button></div>}</article>;
           })}</div> : <EmptyState icon={<FileCheck2 size={19} />} title="No diet suggestions yet" detail="Add meal ideas that match the patient's assessment and dietary needs." />}
-          {savedPatientFoodSuggestions.length > 0 && <div className="mt-5 border-t border-slate-100 pt-4"><p className="text-xs font-bold text-[#1A365D]">Patient-selected AI food schedule</p><p className="mt-1 text-[10px] text-slate-500">These are optional general food ideas. Changes sync through the patient’s existing diet-plan request.</p><div className="mt-3 grid grid-cols-1 gap-2 lg:grid-cols-2">{savedPatientFoodSuggestions.map(({ treatment, suggestion }) => <article key={`${treatment.id}-${suggestion.id}`} className="flex min-w-0 items-center gap-3 rounded-xl border border-teal-100 bg-teal-50/50 p-3"><div className="min-w-0 flex-1"><p className="text-xs font-semibold text-[#1A365D]">{suggestion.name}</p><p className="mt-1 text-[10px] text-slate-500">{suggestion.frequency === "alternate_days" ? "Every other day" : suggestion.frequency === "weekly" ? `Weekly · ${(suggestion.weekdays ?? []).map((day) => ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][day]).join(", ")}` : "Daily"} · Assessment {suggestion.assessment_reference || treatment.reference_no || selectedAssessment}</p></div>{canWrite && <div className="flex shrink-0 gap-1"><button type="button" className="rounded-lg p-2 text-slate-500 hover:bg-white hover:text-teal-700" aria-label={`Edit ${suggestion.name}`} onClick={() => { setDietScheduleEditor(treatment); setDietScheduleOpen(true); setEditingFoodId(suggestion.id); setFoodName(suggestion.name); setFoodFrequency(suggestion.frequency); setFoodWeekdays(suggestion.weekdays ?? []); }}><Pencil size={14} /></button><button type="button" className="rounded-lg p-2 text-slate-500 hover:bg-rose-50 hover:text-rose-700" aria-label={`Remove ${suggestion.name}`} onClick={() => { void savePatientFoodSchedule(suggestion.id, treatment, suggestion.id); }}><Trash2 size={14} /></button></div>}</article>)}</div></div>}
+          {savedPatientFoodSuggestions.length > 0 && <div className="mt-5 border-t border-slate-100 pt-4"><p className="text-xs font-bold text-[#1A365D]">Patient-selected AI food schedule</p><p className="mt-1 text-[10px] text-slate-500">These are optional general food ideas. Changes sync through the patient’s existing diet-plan request.</p><div className="mt-3 grid grid-cols-1 gap-2 lg:grid-cols-2">{savedPatientFoodSuggestions.map(({ treatment, suggestion }) => <article key={`${treatment.id}-${suggestion.id}`} className="flex min-w-0 items-center gap-3 rounded-xl border border-teal-100 bg-teal-50/50 p-3"><div className="min-w-0 flex-1"><p className="text-xs font-semibold text-[#1A365D]">{suggestion.name}</p><p className="mt-1 text-[10px] text-slate-500">{suggestion.frequency === "alternate_days" ? "Every other day" : suggestion.frequency === "weekly" ? `Weekly · ${(suggestion.weekdays ?? []).map((day) => ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][day]).join(", ")}` : "Daily"} · Assessment {suggestion.assessment_reference || treatment.reference_no || selectedAssessment}</p></div>{canEditCarePlans && <div className="flex shrink-0 gap-1"><button type="button" className="rounded-lg p-2 text-slate-500 hover:bg-white hover:text-teal-700" aria-label={`Edit ${suggestion.name}`} onClick={() => { setDietScheduleEditor(treatment); setDietScheduleOpen(true); setEditingFoodId(suggestion.id); setFoodName(suggestion.name); setFoodFrequency(suggestion.frequency); setFoodWeekdays(suggestion.weekdays ?? []); }}><Pencil size={14} /></button><button type="button" className="rounded-lg p-2 text-slate-500 hover:bg-rose-50 hover:text-rose-700" aria-label={`Remove ${suggestion.name}`} onClick={() => { void savePatientFoodSchedule(suggestion.id, treatment, suggestion.id); }}><Trash2 size={14} /></button></div>}</article>)}</div></div>}
         </section>
       </div>
 
       <div className="min-w-0 space-y-5">
-    {(details.reports.length > 0 || archivedReports.length > 0 || canUploadReports || canWrite) && <section className="min-w-0 rounded-[24px] border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex items-start justify-between gap-3 sm:block">
-          <SectionHeading icon={<FileCheck2 size={17} />} title="Reports & documents" subtitle="Private by default. Share a file when it is ready for the patient." />
-          <span className="shrink-0 rounded-full bg-[#F4F8FB] px-2.5 py-1 text-[10px] font-semibold text-slate-500 sm:hidden">{details.reports.length}</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="hidden rounded-full bg-[#F4F8FB] px-2.5 py-1 text-[10px] font-semibold text-slate-500 sm:inline-flex">{details.reports.length} files</span>
-          {canUploadReports && <button type="button" className="button button-secondary w-full sm:w-auto" onClick={() => { setReportTitle(""); setReportFile(null); setShareReportOnUpload(false); setUploadConsentConfirmed(false); setReportOpen(true); }}><UploadCloud size={15} />Upload report</button>}
-        </div>
-      </div>
-      {details.reports.length ? <div className="mt-5 space-y-3">{details.reports.map((report) => {
-        const isShared = report.visibility === "Shared";
-        const patientCanView = isShared && report.scanning_status === "clean" && !report.deleted_at;
-        const reportVisibilityLabel = patientCanView
-          ? "Visible to patient"
-          : isShared
-            ? `Shared · not visible (${report.scanning_status || "scan status unknown"})`
-            : "Private";
-        const visibilityHistory = report.visibility_history ?? [];
-        return <article key={report.id} className="min-w-0 rounded-2xl border border-slate-100 bg-[#FAFBFD] p-3.5">
-          <div className="flex min-w-0 items-start gap-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-teal-700 shadow-sm"><FileText size={18} /></span>
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2"><p className="min-w-0 break-words text-sm font-semibold text-slate-800">{report.title}</p><span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-semibold ${patientCanView ? "bg-teal-50 text-teal-800" : "bg-amber-50 text-amber-800"}`}>{patientCanView ? <Eye size={11} /> : <EyeOff size={11} />}{reportVisibilityLabel}</span></div>
-              <p className="mt-1 break-all text-[11px] text-slate-500">{report.file_name} · {(report.bytes / 1024).toFixed(0)} KB</p>
-              <p className="mt-1 text-[10px] text-slate-400">{formatDate(report.created_at)} · {report.uploaded_by || "Clinic"}{isShared && report.shared_at ? ` · Shared ${formatDate(report.shared_at)}` : ""}</p>
+        {(details.reports.length > 0 || archivedReports.length > 0 || canUploadReports || canWrite) && <section className="min-w-0 rounded-[24px] border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex items-start justify-between gap-3 sm:block">
+              <SectionHeading icon={<FileCheck2 size={17} />} title="Reports & documents" subtitle="Private by default. Share a file when it is ready for the patient." />
+              <span className="shrink-0 rounded-full bg-[#F4F8FB] px-2.5 py-1 text-[10px] font-semibold text-slate-500 sm:hidden">{details.reports.length}</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="hidden rounded-full bg-[#F4F8FB] px-2.5 py-1 text-[10px] font-semibold text-slate-500 sm:inline-flex">{details.reports.length} files</span>
+              {canUploadReports && <button type="button" className="button button-secondary w-full sm:w-auto" onClick={() => { setReportTitle(""); setReportFile(null); setShareReportOnUpload(false); setUploadConsentConfirmed(false); setReportOpen(true); }}><UploadCloud size={15} />Upload report</button>}
             </div>
           </div>
-          <details className="mt-3 border-t border-slate-100 pt-3">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-[11px] font-semibold text-slate-500 [&::-webkit-details-marker]:hidden"><span>Visibility history</span><ChevronDown size={14} className="text-slate-400" /></summary>
-            {visibilityHistory.length ? <ol className="mt-3 space-y-2">{[...visibilityHistory].reverse().map((event, index) => {
-              const isInitialPrivate = event.visibility === "Private" && index === visibilityHistory.length - 1;
-              const label = event.action === "uploaded" || (!event.action && isInitialPrivate) ? "Uploaded as private" : event.action === "archived" ? "Archived for 30 days" : event.action === "restored" ? "Restored as private" : event.action === "hidden" || (!event.action && event.visibility === "Private") ? "Hidden from patient" : "Shared with patient";
-              return <li key={`${event.changed_at ?? "event"}-${index}`} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg bg-white px-3 py-2 text-[10px] text-slate-500"><span className="font-semibold text-slate-700">{label}{event.patient_consent_confirmed ? " · permission confirmed" : ""}</span><span>{event.changed_by || "Clinic"} · {formatDate(event.changed_at ?? undefined)}</span></li>;
-            })}</ol> : <p className="mt-2 text-[10px] text-slate-400">No visibility changes recorded for this report.</p>}
-          </details>
-          <div className="mt-3 flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-3">
-            <button type="button" className="button button-secondary !min-h-9 !px-3 !py-2 text-xs disabled:opacity-50" disabled={previewingReport === report.id} onClick={() => void previewPatientReport(report)}>{previewingReport === report.id ? <LoaderCircle size={14} className="animate-spin" /> : <Eye size={14} />}Preview</button>
-            {canWrite && <>
-            <button type="button" title={`Download ${report.title}`} aria-label={`Download ${report.title}`} className="button button-secondary !min-h-9 !px-3 !py-2 text-xs disabled:opacity-50" disabled={downloadingReport === report.id} onClick={() => void downloadReport(report)}>{downloadingReport === report.id ? <LoaderCircle size={14} className="animate-spin" /> : <Download size={14} />}Download</button>
-            <button type="button" className={`button !min-h-9 !px-3 !py-2 text-xs ${isShared ? "button-secondary" : "button-primary"}`} disabled={Boolean(updatingReportVisibility)} onClick={() => { setPatientConsentConfirmed(false); setReportToConfirmVisibility(report); }}>{isShared ? <EyeOff size={14} /> : <Share2 size={14} />}{isShared ? "Hide from patient" : "Share with patient"}</button>
-            <button type="button" title={`Remove ${report.title}`} aria-label={`Remove ${report.title}`} className="button button-secondary !min-h-9 !px-3 !py-2 text-xs !text-rose-700 hover:!border-rose-200 hover:!bg-rose-50 disabled:opacity-50" disabled={Boolean(deletingReport)} onClick={() => setReportToDelete(report)}><Trash2 size={14} />Remove</button>
-            </>}
-          </div>
-        </article>;
-      })}</div> : <p className="mt-4 rounded-xl border border-dashed border-slate-200 bg-[#FAFBFD] px-4 py-6 text-center text-xs text-slate-500">No active reports. Upload a report here; it stays private until you share it.</p>}
-      {canWrite && archivedReports.length > 0 && <div className="mt-5 border-t border-slate-100 pt-4">
-        <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-xs font-bold text-[#1A365D]">Deleted reports · recoverable for 30 days</h3><p className="mt-1 text-[10px] text-slate-500">Expired reports are permanently removed by the backend.</p></div><span className="rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-semibold text-amber-800">{archivedReports.length} archived</span></div>
-        <div className="mt-3 space-y-2.5">{archivedReports.map((report) => {
-          const daysLeft = report.purge_after && pageNow !== null ? Math.max(0, Math.ceil((new Date(report.purge_after).getTime() - pageNow) / 86400000)) : null;
-          return <article key={report.id} className="flex min-w-0 flex-col gap-3 rounded-2xl border border-amber-100 bg-amber-50/50 p-3 sm:flex-row sm:items-center"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-amber-700"><FileText size={18} /></span><div className="min-w-0 flex-1"><p className="break-words text-xs font-semibold text-[#1A365D]">{report.title}</p><p className="mt-1 break-all text-[10px] text-slate-500">{report.file_name} · Deleted {formatDate(report.deleted_at || undefined)} · {daysLeft === null ? "Checking recovery window" : `${daysLeft} day${daysLeft === 1 ? "" : "s"} left`}</p></div><button type="button" className="button button-secondary w-full !min-h-9 !px-3 !py-2 text-xs sm:w-auto" disabled={restoringReport === report.id || daysLeft === 0} onClick={() => void restorePatientReport(report)}>{restoringReport === report.id ? <LoaderCircle size={14} className="animate-spin" /> : <RotateCcw size={14} />}Restore report</button></article>;
-        })}</div>
-      </div>}
-    </section>}
+          {details.reports.length ? <div className="mt-5 space-y-3">{details.reports.map((report) => {
+            const isShared = report.visibility === "Shared";
+            const patientCanView = isShared && report.scanning_status === "clean" && !report.deleted_at;
+            const reportVisibilityLabel = patientCanView
+              ? "Visible to patient"
+              : isShared
+                ? `Shared · not visible (${report.scanning_status || "scan status unknown"})`
+                : "Private";
+            const visibilityHistory = report.visibility_history ?? [];
+            return <article key={report.id} className="min-w-0 rounded-2xl border border-slate-100 bg-[#FAFBFD] p-3.5">
+              <div className="flex min-w-0 items-start gap-3">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-teal-700 shadow-sm"><FileText size={18} /></span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2"><p className="min-w-0 break-words text-sm font-semibold text-slate-800">{report.title}</p><span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-semibold ${patientCanView ? "bg-teal-50 text-teal-800" : "bg-amber-50 text-amber-800"}`}>{patientCanView ? <Eye size={11} /> : <EyeOff size={11} />}{reportVisibilityLabel}</span></div>
+                  <p className="mt-1 break-all text-[11px] text-slate-500">{report.file_name} · {(report.bytes / 1024).toFixed(0)} KB</p>
+                  <p className="mt-1 text-[10px] text-slate-400">{formatDate(report.created_at)} · {report.uploaded_by || "Clinic"}{isShared && report.shared_at ? ` · Shared ${formatDate(report.shared_at)}` : ""}</p>
+                </div>
+              </div>
+              <details className="mt-3 border-t border-slate-100 pt-3">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-[11px] font-semibold text-slate-500 [&::-webkit-details-marker]:hidden"><span>Visibility history</span><ChevronDown size={14} className="text-slate-400" /></summary>
+                {visibilityHistory.length ? <ol className="mt-3 space-y-2">{[...visibilityHistory].reverse().map((event, index) => {
+                  const isInitialPrivate = event.visibility === "Private" && index === visibilityHistory.length - 1;
+                  const label = event.action === "uploaded" || (!event.action && isInitialPrivate) ? "Uploaded as private" : event.action === "archived" ? "Archived for 30 days" : event.action === "restored" ? "Restored as private" : event.action === "hidden" || (!event.action && event.visibility === "Private") ? "Hidden from patient" : "Shared with patient";
+                  return <li key={`${event.changed_at ?? "event"}-${index}`} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg bg-white px-3 py-2 text-[10px] text-slate-500"><span className="font-semibold text-slate-700">{label}{event.patient_consent_confirmed ? " · permission confirmed" : ""}</span><span>{event.changed_by || "Clinic"} · {formatDate(event.changed_at ?? undefined)}</span></li>;
+                })}</ol> : <p className="mt-2 text-[10px] text-slate-400">No visibility changes recorded for this report.</p>}
+              </details>
+              <div className="mt-3 flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-3">
+                <button type="button" className="button button-secondary !min-h-9 !px-3 !py-2 text-xs disabled:opacity-50" disabled={previewingReport === report.id} onClick={() => void previewPatientReport(report)}>{previewingReport === report.id ? <LoaderCircle size={14} className="animate-spin" /> : <Eye size={14} />}Preview</button>
+                {canWrite && <>
+                  <button type="button" title={`Download ${report.title}`} aria-label={`Download ${report.title}`} className="button button-secondary !min-h-9 !px-3 !py-2 text-xs disabled:opacity-50" disabled={downloadingReport === report.id} onClick={() => void downloadReport(report)}>{downloadingReport === report.id ? <LoaderCircle size={14} className="animate-spin" /> : <Download size={14} />}Download</button>
+                  <button type="button" className={`button !min-h-9 !px-3 !py-2 text-xs ${isShared ? "button-secondary" : "button-primary"}`} disabled={Boolean(updatingReportVisibility)} onClick={() => { setPatientConsentConfirmed(false); setReportToConfirmVisibility(report); }}>{isShared ? <EyeOff size={14} /> : <Share2 size={14} />}{isShared ? "Hide from patient" : "Share with patient"}</button>
+                  <button type="button" title={`Remove ${report.title}`} aria-label={`Remove ${report.title}`} className="button button-secondary !min-h-9 !px-3 !py-2 text-xs !text-rose-700 hover:!border-rose-200 hover:!bg-rose-50 disabled:opacity-50" disabled={Boolean(deletingReport)} onClick={() => setReportToDelete(report)}><Trash2 size={14} />Remove</button>
+                </>}
+              </div>
+            </article>;
+          })}</div> : <p className="mt-4 rounded-xl border border-dashed border-slate-200 bg-[#FAFBFD] px-4 py-6 text-center text-xs text-slate-500">No active reports. Upload a report here; it stays private until you share it.</p>}
+          {canWrite && archivedReports.length > 0 && <div className="mt-5 border-t border-slate-100 pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-xs font-bold text-[#1A365D]">Deleted reports · recoverable for 30 days</h3><p className="mt-1 text-[10px] text-slate-500">Expired reports are permanently removed by the backend.</p></div><span className="rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-semibold text-amber-800">{archivedReports.length} archived</span></div>
+            <div className="mt-3 space-y-2.5">{archivedReports.map((report) => {
+              const daysLeft = report.purge_after && pageNow !== null ? Math.max(0, Math.ceil((new Date(report.purge_after).getTime() - pageNow) / 86400000)) : null;
+              return <article key={report.id} className="flex min-w-0 flex-col gap-3 rounded-2xl border border-amber-100 bg-amber-50/50 p-3 sm:flex-row sm:items-center"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-amber-700"><FileText size={18} /></span><div className="min-w-0 flex-1"><p className="break-words text-xs font-semibold text-[#1A365D]">{report.title}</p><p className="mt-1 break-all text-[10px] text-slate-500">{report.file_name} · Deleted {formatDate(report.deleted_at || undefined)} · {daysLeft === null ? "Checking recovery window" : `${daysLeft} day${daysLeft === 1 ? "" : "s"} left`}</p></div><button type="button" className="button button-secondary w-full !min-h-9 !px-3 !py-2 text-xs sm:w-auto" disabled={restoringReport === report.id || daysLeft === 0} onClick={() => void restorePatientReport(report)}>{restoringReport === report.id ? <LoaderCircle size={14} className="animate-spin" /> : <RotateCcw size={14} />}Restore report</button></article>;
+            })}</div>
+          </div>}
+        </section>}
         <section className="min-w-0 rounded-[24px] border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <SectionHeading icon={<ClipboardList size={17} />} title="Hair assessment" subtitle="App answers and scalp photos, with previous submissions available." />
@@ -878,14 +895,12 @@ export function PatientDetailPage({ patientId, role, permissions, onToast, onAud
                     const aiStatusLabel: Record<string, string> = { queued: "AI queued", processing: "AI processing", ready: "AI ready", failed: "AI needs retry", unavailable: "AI unavailable", clinician_review_required: "Clinical review required", not_available: "AI status unavailable" };
                     return (
                       <>
-                        <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
-                          isArchived ? "bg-slate-100 text-slate-700" : isReviewed ? "bg-emerald-100 text-emerald-800" : isUnderReview ? "bg-blue-100 text-blue-800" : "bg-amber-100 text-amber-800"
-                        }`}>
+                        <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${isArchived ? "bg-slate-100 text-slate-700" : isReviewed ? "bg-emerald-100 text-emerald-800" : isUnderReview ? "bg-blue-100 text-blue-800" : "bg-amber-100 text-amber-800"
+                          }`}>
                           {isArchived ? "Archived" : isReviewed ? "Reviewed" : isUnderReview ? "Under Review" : "Awaiting Doctor Review"}
                         </span>
-                        <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
-                          aiStatus === "ready" ? "bg-emerald-50 text-emerald-700" : aiStatus === "failed" ? "bg-rose-50 text-rose-700" : aiStatus === "queued" || aiStatus === "processing" ? "bg-blue-50 text-blue-700" : "bg-slate-100 text-slate-600"
-                        }`}>
+                        <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${aiStatus === "ready" ? "bg-emerald-50 text-emerald-700" : aiStatus === "failed" ? "bg-rose-50 text-rose-700" : aiStatus === "queued" || aiStatus === "processing" ? "bg-blue-50 text-blue-700" : "bg-slate-100 text-slate-600"
+                          }`}>
                           {aiStatusLabel[aiStatus] || "AI status unavailable"}
                         </span>
                       </>
@@ -961,18 +976,20 @@ export function PatientDetailPage({ patientId, role, permissions, onToast, onAud
             <div className="flex flex-wrap items-start justify-between gap-2"><div><h3 className="text-sm font-semibold text-[#1A365D]">{formatDate(checkIn.date)}</h3><p className="mt-1 text-[11px] text-slate-500">{[checkIn.scalp_region || "Scalp", checkIn.shedding_level || "Shedding not recorded"].join(" · ")}</p></div><span className="rounded-full bg-teal-50 px-2.5 py-1 text-[10px] font-semibold text-teal-800">Density {checkIn.density_rating ?? "—"}/5</span></div>
             {checkIn.notes && <p className="mt-3 whitespace-pre-wrap break-words text-xs leading-5 text-slate-700">{checkIn.notes}</p>}
             {checkIn.doctor_note && <div className="mt-3 rounded-xl border border-teal-100 bg-teal-50/60 px-3 py-2.5"><p className="text-[9px] font-bold uppercase tracking-wide text-teal-800">Clinician note{checkIn.is_doctor_reviewed ? " · Reviewed" : ""}</p><p className="mt-1 whitespace-pre-wrap break-words text-xs leading-5 text-teal-950">{checkIn.doctor_note}</p></div>}
-            <div className="mt-2.5 flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() => {
-                  setReviewingCheckIn(checkIn);
-                  setReviewNote(checkIn.doctor_note || "");
-                }}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-700 hover:text-teal-800"
-              >
-                <FileText size={13} /> {checkIn.doctor_note ? "Edit clinician note" : "Add clinician note"}
-              </button>
-            </div>
+            {canReviewProgress && (
+              <div className="mt-2.5 flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReviewingCheckIn(checkIn);
+                    setReviewNote(checkIn.doctor_note || "");
+                  }}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-700 hover:text-teal-800"
+                >
+                  <FileText size={13} /> {checkIn.doctor_note ? "Edit clinician note" : "Add clinician note"}
+                </button>
+              </div>
+            )}
             {checkIn.photos?.length ? <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">{checkIn.photos.map((photo, index) => {
               const photoUrl = photo.url?.startsWith("https://") ? photo.url : undefined;
               const name = photo.file_name || `${patientCode}-progress-${checkIn.id}-${photo.angle || index + 1}.jpg`;
@@ -1065,13 +1082,13 @@ export function PatientDetailPage({ patientId, role, permissions, onToast, onAud
       <button type="button" className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-teal-700 hover:text-teal-800" onClick={() => setCustomRoutineSteps((current) => [...current, { title: "", subtitle: "", category: "Custom", time_of_day: "Morning" }])}><Plus size={14} />Add custom routine step</button>
     </Modal>}
 
-      {dietScheduleOpen && <Modal className="care-plan-modal" title={editingFoodId ? "Edit patient food schedule" : "Add patient food schedule"} description="Manage the same optional schedule the patient sees in the app." submitLabel={savingCare ? "Saving…" : "Save food schedule"} submitDisabled={savingCare || !foodName.trim() || (foodFrequency === "weekly" && !foodWeekdays.length)} onClose={() => { if (!savingCare) { setDietScheduleOpen(false); setDietScheduleEditor(null); setEditingFoodId(null); } }} onSubmit={() => { void savePatientFoodSchedule(); }}>
-        <p className="mb-3 rounded-xl bg-[#F4F8FB] px-3 py-2 text-xs text-slate-600">Linked assessment: <span className="font-semibold text-[#1A365D]">{selectedAssessment || "Select an assessment in the Hair assessment card"}</span></p>
-        <label className="block text-xs font-semibold text-slate-600">Food item<input value={foodName} onChange={(event) => setFoodName(event.target.value)} maxLength={160} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-normal" placeholder="e.g. lentils" /></label>
-        <label className="mt-3 block text-xs font-semibold text-slate-600">Frequency<select value={foodFrequency} onChange={(event) => setFoodFrequency(event.target.value as PatientDietSuggestion["frequency"])} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-normal"><option value="daily">Daily</option><option value="alternate_days">Every other day</option><option value="weekly">Weekly</option></select></label>
-        {foodFrequency === "weekly" && <div className="mt-3"><p className="text-xs font-semibold text-slate-600">Repeat on</p><div className="mt-2 flex flex-wrap gap-2">{[1, 2, 3, 4, 5, 6, 7].map((day) => { const label = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][day - 1]; const checked = foodWeekdays.includes(day); return <button key={day} type="button" aria-pressed={checked} onClick={() => setFoodWeekdays((current) => checked ? current.filter((value) => value !== day) : [...current, day].sort())} className={`rounded-full border px-3 py-1.5 text-xs ${checked ? "border-teal-700 bg-teal-700 text-white" : "border-slate-200 bg-white text-slate-600"}`}>{label}</button>; })}</div></div>}
-      </Modal>}
-      {dietOpen && <Modal className="care-plan-modal" title={editingCarePlan ? "Edit diet plan" : "Add diet suggestions"} description="Choose meal options that fit the patient's assessment and needs." submitLabel={savingCare ? "Saving…" : editingCarePlan ? "Save diet changes" : "Save diet suggestions"} submitDisabled={savingCare || (!editingCarePlan && !details.assessments.length)} onClose={() => { setDietOpen(false); setEditingCarePlan(null); }} onSubmit={submitDietSuggestion}>
+    {dietScheduleOpen && <Modal className="care-plan-modal" title={editingFoodId ? "Edit patient food schedule" : "Add patient food schedule"} description="Manage the same optional schedule the patient sees in the app." submitLabel={savingCare ? "Saving…" : "Save food schedule"} submitDisabled={savingCare || !foodName.trim() || (foodFrequency === "weekly" && !foodWeekdays.length)} onClose={() => { if (!savingCare) { setDietScheduleOpen(false); setDietScheduleEditor(null); setEditingFoodId(null); } }} onSubmit={() => { void savePatientFoodSchedule(); }}>
+      <p className="mb-3 rounded-xl bg-[#F4F8FB] px-3 py-2 text-xs text-slate-600">Linked assessment: <span className="font-semibold text-[#1A365D]">{selectedAssessment || "Select an assessment in the Hair assessment card"}</span></p>
+      <label className="block text-xs font-semibold text-slate-600">Food item<input value={foodName} onChange={(event) => setFoodName(event.target.value)} maxLength={160} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-normal" placeholder="e.g. lentils" /></label>
+      <label className="mt-3 block text-xs font-semibold text-slate-600">Frequency<select value={foodFrequency} onChange={(event) => setFoodFrequency(event.target.value as PatientDietSuggestion["frequency"])} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-normal"><option value="daily">Daily</option><option value="alternate_days">Every other day</option><option value="weekly">Weekly</option></select></label>
+      {foodFrequency === "weekly" && <div className="mt-3"><p className="text-xs font-semibold text-slate-600">Repeat on</p><div className="mt-2 flex flex-wrap gap-2">{[1, 2, 3, 4, 5, 6, 7].map((day) => { const label = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][day - 1]; const checked = foodWeekdays.includes(day); return <button key={day} type="button" aria-pressed={checked} onClick={() => setFoodWeekdays((current) => checked ? current.filter((value) => value !== day) : [...current, day].sort())} className={`rounded-full border px-3 py-1.5 text-xs ${checked ? "border-teal-700 bg-teal-700 text-white" : "border-slate-200 bg-white text-slate-600"}`}>{label}</button>; })}</div></div>}
+    </Modal>}
+    {dietOpen && <Modal className="care-plan-modal" title={editingCarePlan ? "Edit diet plan" : "Add diet suggestions"} description="Choose meal options that fit the patient's assessment and needs." submitLabel={savingCare ? "Saving…" : editingCarePlan ? "Save diet changes" : "Save diet suggestions"} submitDisabled={savingCare || (!editingCarePlan && !details.assessments.length)} onClose={() => { setDietOpen(false); setEditingCarePlan(null); }} onSubmit={submitDietSuggestion}>
       <p className="mb-3 rounded-xl bg-[#F4F8FB] px-3 py-2 text-xs text-slate-600">Linked assessment: <span className="font-semibold text-[#1A365D]">{selectedAssessment || "Select an assessment in the Hair assessment card"}</span></p>
       <CareSearch value={dietSearch} onChange={setDietSearch} placeholder="Search meals or nutrients…" />
       {filteredDietOptions.length ? <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">{filteredDietOptions.map((option) => <ImageChoice key={option.id} selected={selectedDietIds.includes(option.id)} title={`${option.type} · ${option.name}`} detail={[option.nutrients, option.benefit].filter(Boolean).join(" · ")} art={option.art} onClick={() => setSelectedDietIds((current) => current.includes(option.id) ? current.filter((id) => id !== option.id) : [...current, option.id])} />)}</div> : <p className="mt-3 rounded-xl bg-slate-50 p-4 text-center text-xs text-slate-500">No matching meal suggestions.</p>}

@@ -131,7 +131,7 @@ function CareOperationsPage({
   const [clinicBillingFee, setClinicBillingFee] = useState<number | null>(null);
   const [reloadClinicSettings, setReloadClinicSettings] = useState(0);
   const clinicSlotGroups = useMemo(() => makeClinicSlotGroups(clinicSchedule), [clinicSchedule]);
-  const clinicName = clinicSchedule?.clinic_name || "Clinic";
+  const clinicName = clinicSchedule?.clinic_name || "Dr. Hair Clinic";
   const clinicDoctor = clinicSchedule?.doctor_name || "Clinic team";
   const clinicRoom = clinicSchedule?.room || "Location to be confirmed";
   const clinicAddress = clinicSchedule?.clinic_address || "Address not configured";
@@ -1763,7 +1763,7 @@ function BookingSummary({ bookings, clinicDoctor }: { bookings: BookingRecord[];
         icon={<DollarSign size={15} />}
         label="Consultation Fees Paid"
         value={`₹${paidTotal.toLocaleString("en-IN")}`}
-        foot={`${paidBookings.length} bookings paid online/cash`}
+        foot={`${paidBookings.length} booking${paidBookings.length === 1 ? "" : "s"} paid online/cash`}
         tone="teal"
       />
       <ClinicalMetric
@@ -1946,7 +1946,7 @@ function AppointmentList({ bookings, onOpen, onRecordPayment, onAdvance }: {
         </div>
         <div className="appointment-card-service min-[461px]:col-span-2 min-[761px]:col-span-1 min-[761px]:col-start-2 min-[761px]:row-start-1 min-[1101px]:col-auto min-[1101px]:row-auto">
           <strong>{booking.service}</strong>
-          <span><Building2 size={12} />{booking.room || "Location to be confirmed"} · {booking.doctorName || "Clinic team"}</span>
+          <span><Building2 size={12} />{booking.room || "Consultation Room 1"} · {booking.doctorName || clinicDoctor}</span>
           {(booking.cancellationReason || booking.cancellation_reason) && (
             <span className="text-[11px] font-medium text-rose-600 block mt-0.5">
               Reason: {booking.cancellationReason || booking.cancellation_reason}

@@ -104,16 +104,22 @@ export function AdminAccountManagement() {
 
   const [statusTogglingId, setStatusTogglingId] = useState<string | null>(null);
 
+  const asRecord = (value: unknown): Record<string, unknown> =>
+    value && typeof value === "object" && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : {};
+
   useEffect(() => {
     const controller = new AbortController();
     fetch("/api/admin/accounts", { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
-        const result = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(result.message || "Could not load admin accounts.");
+        const result = asRecord(await response.json().catch(() => ({})));
+        if (!response.ok) throw new Error(typeof result.message === "string" ? result.message : "Could not load admin accounts.");
         return result;
       })
       .then((result) => {
-        setAccounts(Array.isArray(result?.data?.items) ? (result.data.items as Account[]) : []);
+        const data = asRecord(result.data);
+        setAccounts(Array.isArray(data.items) ? (data.items as Account[]) : []);
       })
       .catch((loadError) => {
         if (!controller.signal.aborted) {
@@ -209,11 +215,12 @@ export function AdminAccountManagement() {
         body: JSON.stringify(payload),
         cache: "no-store",
       });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.message || "Could not create the admin account.");
+      const result = asRecord(await response.json().catch(() => ({})));
+      if (!response.ok) throw new Error(typeof result.message === "string" ? result.message : "Could not create the admin account.");
 
-      const created = result?.data?.admin as Account | undefined;
-      const issued = result?.data?.credentials as { login_id?: unknown; password?: unknown } | undefined;
+      const data = asRecord(result.data);
+      const created = data.admin as Account | undefined;
+      const issued = asRecord(data.credentials) as { login_id?: unknown; password?: unknown };
       if (!created || typeof issued?.login_id !== "string" || typeof issued.password !== "string") {
         throw new Error("The server did not return the new admin credentials.");
       }
@@ -268,10 +275,10 @@ export function AdminAccountManagement() {
           permissionOverrides: editOverrides,
         }),
       });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.message || "Could not update admin access.");
+      const result = asRecord(await response.json().catch(() => ({})));
+      if (!response.ok) throw new Error(typeof result.message === "string" ? result.message : "Could not update admin access.");
 
-      const updated = result?.data as Account | undefined;
+      const updated = result.data as Account | undefined;
       if (updated) {
         setAccounts((current) =>
           current.map((item) => (item.id === updated.id ? { ...item, ...updated } : item))
@@ -304,8 +311,8 @@ export function AdminAccountManagement() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ active: nextActive }),
       });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.message || "Could not change account status.");
+      const result = asRecord(await response.json().catch(() => ({})));
+      if (!response.ok) throw new Error(typeof result.message === "string" ? result.message : "Could not change account status.");
 
       setAccounts((current) =>
         current.map((item) => (item.id === account.id ? { ...item, active: nextActive } : item))
@@ -342,8 +349,8 @@ export function AdminAccountManagement() {
           body: JSON.stringify({ newPassword: newPassword.trim() }),
         }
       );
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.message || "Could not rotate password.");
+      const result = asRecord(await response.json().catch(() => ({})));
+      if (!response.ok) throw new Error(typeof result.message === "string" ? result.message : "Could not rotate password.");
 
       setNotice(`Password successfully rotated for ${passwordTargetAccount.name}.`);
       setPasswordTargetAccount(null);
@@ -363,8 +370,8 @@ export function AdminAccountManagement() {
       const response = await fetch(`/api/admin/accounts/${encodeURIComponent(deletingAccount.id)}`, {
         method: "DELETE",
       });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.message || "Could not remove admin account.");
+      const result = asRecord(await response.json().catch(() => ({})));
+      if (!response.ok) throw new Error(typeof result.message === "string" ? result.message : "Could not remove admin account.");
 
       setAccounts((current) => current.filter((item) => item.id !== deletingAccount.id));
       setNotice(`Admin account for ${deletingAccount.name} (${deletingAccount.email}) has been permanently removed.`);

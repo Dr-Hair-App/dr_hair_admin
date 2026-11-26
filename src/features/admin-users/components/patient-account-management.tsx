@@ -114,13 +114,24 @@ export function PatientAccountManagement({
       const params = new URLSearchParams({ page: String(userPage), limit: String(userPageSize), segment: selectedSegment });
       if (search) params.set("search", search);
       const response = await fetch(`/api/admin/users?${params.toString()}`, { cache: "no-store", signal: controller.signal });
-      const result = await response.json().catch(() => ({}));
+      const resultValue: unknown = await response.json().catch(() => ({}));
+      const result = resultValue && typeof resultValue === "object" && !Array.isArray(resultValue)
+        ? (resultValue as Record<string, unknown>)
+        : {};
       if (!response.ok) {
-        throw new Error(result?.message || result?.error?.message || "Failed to load patient accounts list.");
+        const errorObj = result.error && typeof result.error === "object" && !Array.isArray(result.error)
+          ? (result.error as Record<string, unknown>)
+          : null;
+        const message = typeof result.message === "string"
+          ? result.message
+          : typeof errorObj?.message === "string"
+            ? errorObj.message
+            : "Failed to load patient accounts list.";
+        throw new Error(message);
       }
       if (controller.signal.aborted || reqSegment !== selectedSegment) return;
       const envelope = result?.data && typeof result.data === "object" && !Array.isArray(result.data)
-        ? result.data as Record<string, unknown>
+        ? (result.data as Record<string, unknown>)
         : null;
       const candidates = [envelope?.items, envelope?.users, envelope?.data, result?.items, result?.users, result?.data];
       const rawList = candidates.find(Array.isArray) as unknown[] | undefined;
@@ -153,7 +164,10 @@ export function PatientAccountManagement({
         }];
       });
       setUsers(normalizedUsers);
-      const total = Number(envelope?.total ?? result?.meta?.total);
+      const metaObj = result.meta && typeof result.meta === "object" && !Array.isArray(result.meta)
+        ? (result.meta as Record<string, unknown>)
+        : null;
+      const total = Number(envelope?.total ?? metaObj?.total);
       setUsersTotal(Number.isFinite(total) && total >= 0 ? total : normalizedUsers.length);
     } catch (err) {
       if (!controller.signal.aborted && reqSegment === selectedSegment) {
@@ -176,8 +190,11 @@ export function PatientAccountManagement({
     const controller = new AbortController();
     cachedFetch("/api/admin/users/segments", { signal: controller.signal }, TTL_PROFILES.navigationShort)
       .then((response) => response.ok ? response.json() : null)
-      .then((result) => {
-        if (!controller.signal.aborted && result?.data) setSegmentSummary(result.data as SegmentSummary);
+      .then((result: unknown) => {
+        const record = result && typeof result === "object" && !Array.isArray(result)
+          ? (result as { data?: SegmentSummary })
+          : null;
+        if (!controller.signal.aborted && record?.data) setSegmentSummary(record.data);
       })
       .catch(() => {});
     return () => controller.abort();
@@ -226,8 +243,11 @@ export function PatientAccountManagement({
           reason: blockReason || (willBlock ? "Administrative suspension" : null),
         }),
       });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.message || "Failed to update status");
+      const resultValue: unknown = await response.json().catch(() => ({}));
+      const result = resultValue && typeof resultValue === "object" && !Array.isArray(resultValue)
+        ? (resultValue as Record<string, unknown>)
+        : {};
+      if (!response.ok) throw new Error(typeof result.message === "string" ? result.message : "Failed to update status");
 
       setUsers((prev) =>
         prev.map((u) =>
@@ -269,8 +289,11 @@ export function PatientAccountManagement({
       const response = await fetch(`/api/admin/users/${targetUserId}`, {
         method: "DELETE",
       });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.message || "Failed to delete user account");
+      const resultValue: unknown = await response.json().catch(() => ({}));
+      const result = resultValue && typeof resultValue === "object" && !Array.isArray(resultValue)
+        ? (resultValue as Record<string, unknown>)
+        : {};
+      if (!response.ok) throw new Error(typeof result.message === "string" ? result.message : "Failed to delete user account");
 
       setUsers((prev) => prev.filter((u) => u.id !== targetUserId));
       setUsersTotal((count) => Math.max(0, count - 1));

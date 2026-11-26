@@ -21,7 +21,7 @@ type Schedule = {
   is_configured: boolean;
 };
 
-const emptySchedule = (): Schedule => ({ timezone: "Asia/Kolkata", booking_window_days: null, slot_interval_minutes: null, weekly_closed_weekdays: [], sessions: [], clinic_name: "", clinic_address: "", doctor_name: "", room: "", appointment_duration_minutes: null, appointment_services: [], max_daily_appointments: null, is_configured: false });
+const emptySchedule = (): Schedule => ({ timezone: "Asia/Kolkata", booking_window_days: 14, slot_interval_minutes: 30, weekly_closed_weekdays: [], sessions: [], clinic_name: "Dr. Hair Clinic", clinic_address: "", doctor_name: "Dr. Jai Bansal", room: "Consultation Room 1", appointment_duration_minutes: 30, appointment_services: [], max_daily_appointments: null, is_configured: false });
 const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 export function AppointmentScheduleControl({ onToast, onAudit = () => {}, onUpdated = () => {} }: { onToast: (message: string) => void; onAudit?: (action: string, target: string) => void; onUpdated?: () => void }) {
@@ -45,10 +45,10 @@ export function AppointmentScheduleControl({ onToast, onAudit = () => {}, onUpda
           slot_interval_minutes: typeof data.slot_interval_minutes === "number" ? data.slot_interval_minutes : null,
           weekly_closed_weekdays: Array.isArray(data.weekly_closed_weekdays) ? data.weekly_closed_weekdays.map(Number) : [],
           sessions: Array.isArray(data.sessions) ? data.sessions.map((item: Session) => ({ label: String(item.label || ""), opens_at: String(item.opens_at || ""), closes_at: String(item.closes_at || "") })) : [],
-          clinic_name: String(data.clinic_name || ""),
+          clinic_name: String(data.clinic_name || "Dr. Hair Clinic"),
           clinic_address: String(data.clinic_address || ""),
-          doctor_name: String(data.doctor_name || ""),
-          room: String(data.room || ""),
+          doctor_name: String(data.doctor_name || "Dr. Jai Bansal"),
+          room: String(data.room || "Consultation Room 1"),
           appointment_duration_minutes: typeof data.appointment_duration_minutes === "number" ? data.appointment_duration_minutes : null,
           appointment_services: Array.isArray(data.appointment_services) ? data.appointment_services.map(String) : [],
           max_daily_appointments: typeof data.max_daily_appointments === "number" ? data.max_daily_appointments : (typeof data.daily_limit === "number" ? data.daily_limit : null),
@@ -105,8 +105,8 @@ export function AppointmentScheduleControl({ onToast, onAudit = () => {}, onUpda
         <label className="field">Daily appointment limit<input type="number" min={0} max={500} value={schedule.max_daily_appointments ?? ""} onChange={(event) => update({ max_daily_appointments: Number(event.target.value) || null })} placeholder="0 for unlimited appointments" /></label>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="field">Clinic name<input maxLength={120} value={schedule.clinic_name} onChange={(event) => update({ clinic_name: event.target.value })} placeholder="Clinic name shown to patients" /></label>
-        <label className="field">Doctor / clinician<input maxLength={120} value={schedule.doctor_name} onChange={(event) => update({ doctor_name: event.target.value })} placeholder="Clinician name" /></label>
+        <div className="field"><span className="text-xs font-semibold text-slate-700">Clinic</span><div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700">{schedule.clinic_name || "Dr. Hair Clinic"} (Personal Clinic)</div></div>
+        <label className="field">Doctor / clinician<input maxLength={120} value={schedule.doctor_name} onChange={(event) => update({ doctor_name: event.target.value })} placeholder="Dr. Jai Bansal" /></label>
         <label className="field">Room / location<input maxLength={120} value={schedule.room} onChange={(event) => update({ room: event.target.value })} placeholder="Room or chamber" /></label>
         <label className="field">Visit duration (minutes)<input type="number" min={5} max={240} value={schedule.appointment_duration_minutes ?? ""} onChange={(event) => update({ appointment_duration_minutes: Number(event.target.value) || null })} placeholder="Set visit duration" /></label>
         <label className="field sm:col-span-2">Clinic address<input maxLength={300} value={schedule.clinic_address} onChange={(event) => update({ clinic_address: event.target.value })} placeholder="Address shown for appointment and calendar" /></label>

@@ -447,7 +447,7 @@ export function HairTestsPage({
                     <td>
                       <div className="hair-test-file">
                         {record.fileName}
-                        <small>{record.fileSize ? `${(record.fileSize / 1024).toFixed(0)} KB` : "File size unavailable"} · added by {record.uploadedBy}</small>
+                        <small>{record.fileSize ? `${(record.fileSize / 1024).toFixed(0)} KB` : (record.fileName === "Clinical questionnaire" ? "Questionnaire only" : "File size unavailable")} · added by {record.uploadedBy}</small>
                       </div>
                     </td>
                     <td>{record.testDate}</td>

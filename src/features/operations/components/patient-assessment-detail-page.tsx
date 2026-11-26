@@ -38,7 +38,7 @@ import {
 } from "lucide-react";
 import { Modal } from "../../shared/components/ui";
 import { FullSizeImageViewer, type ViewerImage } from "../../shared/components/full-size-image-viewer";
-import type { AdminPermissionId } from "../../shared/types";
+import type { AdminPermissionId, Role } from "../../shared/types";
 import { cachedFetch, TTL_PROFILES } from "../../shared/lib/api-cache";
 
 type ScalpPhoto = {
@@ -309,6 +309,7 @@ const readable = (value: unknown): string => {
 export function PatientAssessmentDetailPage({
   patientId,
   referenceNo,
+  role,
   permissions,
   onToast,
   onAudit,
@@ -316,6 +317,7 @@ export function PatientAssessmentDetailPage({
 }: {
   patientId: string;
   referenceNo: string;
+  role?: Role;
   permissions: AdminPermissionId[];
   onToast: (message: string) => void;
   onAudit: (action: string, target: string) => void;
@@ -351,8 +353,8 @@ export function PatientAssessmentDetailPage({
   const [treatmentInstructions, setTreatmentInstructions] = useState("");
   const [selectedCatalogId, setSelectedCatalogId] = useState("");
   const [customProductName, setCustomProductName] = useState("");
-  const [customDosage, setCustomDosage] = useState("Once daily");
-  const [customInstructions, setCustomInstructions] = useState("Apply as directed");
+  const [customDosage, setCustomDosage] = useState("");
+  const [customInstructions, setCustomInstructions] = useState("");
   const [savingRecommendations, setSavingRecommendations] = useState(false);
 
   // Care plan lifecycle state
@@ -403,10 +405,11 @@ export function PatientAssessmentDetailPage({
   const [customConditionInput, setCustomConditionInput] = useState("");
   const [savingPatient, setSavingPatient] = useState(false);
 
-  const canDoctorReview = permissions.includes("assessments.review") || permissions.includes("reports.approve");
-  const canOperatorSubmit = permissions.includes("hair-tests.submit");
-  const canEditCarePlans = permissions.includes("care-plans.edit") || canDoctorReview;
-  const canEditPatient = permissions.includes("patients.view") || canDoctorReview;
+  const isSuperAdmin = role === "super-admin";
+  const canDoctorReview = isSuperAdmin || permissions.includes("assessments.review") || permissions.includes("reports.approve");
+  const canOperatorSubmit = isSuperAdmin || permissions.includes("hair-tests.submit") || permissions.includes("hair-tests.upload") || canDoctorReview;
+  const canEditCarePlans = isSuperAdmin || permissions.includes("care-plans.edit");
+  const canEditPatient = isSuperAdmin || permissions.includes("patients.edit");
   const canManage = canDoctorReview || canEditCarePlans;
 
   // Fetch product catalog on mount (reuses cached products)
@@ -504,12 +507,18 @@ export function PatientAssessmentDetailPage({
     async function loadAssessment() {
       setLoadState("loading");
 
-      // 1. Direct assessment lookup by reference_no
+      // 1. Parallel lookup: assessment by reference_no + care plans
       try {
-        const hairTestRes = await fetch(`/api/admin/hair-tests/${encodeURIComponent(referenceNo)}`, {
-          cache: "no-store",
-          signal: controller.signal,
-        });
+        const [hairTestRes, treatRes] = await Promise.all([
+          fetch(`/api/admin/hair-tests/${encodeURIComponent(referenceNo)}`, {
+            cache: "no-store",
+            signal: controller.signal,
+          }),
+          fetch(`/api/admin/treatments?reference_no=${encodeURIComponent(referenceNo)}`, {
+            cache: "no-store",
+            signal: controller.signal,
+          }).catch(() => null),
+        ]);
         if (hairTestRes.ok) {
           const hairTestData = (await hairTestRes.json().catch(() => ({}))) as {
             data?: { assessment?: Assessment; patient?: PatientInfo };
@@ -521,13 +530,8 @@ export function PatientAssessmentDetailPage({
             if (pat) setPatient(pat);
             syncFormStates(test, pat);
 
-            // Check for existing care plan / treatment
-            try {
-              const treatRes = await fetch(`/api/admin/treatments?reference_no=${encodeURIComponent(referenceNo)}`, {
-                cache: "no-store",
-                signal: controller.signal,
-              });
-              if (treatRes.ok) {
+            if (treatRes && treatRes.ok) {
+              try {
                 const treatData = (await treatRes.json().catch(() => ({}))) as {
                   data?: { items?: CarePlan[] } | CarePlan[];
                 };
@@ -550,9 +554,9 @@ export function PatientAssessmentDetailPage({
                     setCarePlanWithdrawn(true);
                   }
                 }
+              } catch {
+                // Non-blocking fallback
               }
-            } catch {
-              // Non-blocking fallback
             }
 
             setLoadState("ready");
@@ -732,6 +736,10 @@ export function PatientAssessmentDetailPage({
   // Handler 1: Save Clinical Audit Notes
   const handleSaveClinicalNotes = async () => {
     if (!assessment || savingNotes) return;
+    if (!doctorNotes.trim() && !diagnosisInsights.trim() && !clinicalRecommendations.trim()) {
+      onToast("Enter clinical notes, diagnosis insights, or recommendations before saving.");
+      return;
+    }
     setSavingNotes(true);
     try {
       const response = await fetch(`/api/admin/hair-tests/${encodeURIComponent(referenceNo)}`, {
@@ -808,35 +816,63 @@ export function PatientAssessmentDetailPage({
     }
   };
 
-  // Handler 2b: Edit Care Plan
+  // Handler 2b: Edit or Create Care Plan
   const handleSaveCarePlanEdit = async () => {
     if (savingCarePlan) return;
+    if (!editCarePlanForm.treatment_name.trim()) {
+      onToast("Treatment plan name is required.");
+      return;
+    }
     setSavingCarePlan(true);
     try {
       const planId = carePlan?.id;
+      const payload = {
+        treatment_name: editCarePlanForm.treatment_name.trim(),
+        duration: editCarePlanForm.duration.trim(),
+        instructions: editCarePlanForm.instructions.trim(),
+        doctor_name: editCarePlanForm.doctor_name.trim(),
+        next_review_date: editCarePlanForm.next_review_date.trim(),
+      };
       if (planId) {
         const response = await fetch(`/api/admin/treatments/${encodeURIComponent(String(planId))}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+          cache: "no-store",
+        });
+        const resJson = (await response.json().catch(() => ({}))) as { message?: string; data?: CarePlan };
+        if (!response.ok) throw new Error(resJson?.message || "Could not update care plan.");
+        const updated = resJson?.data || payload;
+        setCarePlan((prev) => (prev ? { ...prev, ...updated } : prev));
+      } else {
+        const response = await fetch("/api/admin/treatments", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            treatment_name: editCarePlanForm.treatment_name.trim(),
-            duration: editCarePlanForm.duration.trim(),
-            instructions: editCarePlanForm.instructions.trim(),
-            doctor_name: editCarePlanForm.doctor_name.trim(),
-            next_review_date: editCarePlanForm.next_review_date.trim(),
+            reference_no: referenceNo,
+            ...payload,
+            medications: selectedProducts.map((p) => ({
+              catalog_id: p.catalog_id,
+              name: p.name,
+              category: p.category,
+              dose: p.dosage || "",
+              frequency: p.dosage || "",
+              duration: p.duration || "",
+              instructions: p.instructions || "",
+            })),
           }),
           cache: "no-store",
         });
-        if (!response.ok) throw new Error("Could not update care plan.");
-        const resJson = (await response.json().catch(() => ({}))) as { data?: CarePlan };
-        const updated = resJson?.data || editCarePlanForm;
-        setCarePlan((prev) => (prev ? { ...prev, ...updated } : prev));
+        const resJson = (await response.json().catch(() => ({}))) as { message?: string; data?: CarePlan };
+        if (!response.ok) throw new Error(resJson?.message || "Could not save care plan.");
+        if (resJson?.data) setCarePlan(resJson.data);
+        setCarePlanWithdrawn(false);
       }
       setEditCarePlanOpen(false);
       onAudit("updated patient care plan", `${patientId} · ${referenceNo}`);
-      onToast("Care plan updated successfully.");
+      onToast("Care plan saved successfully.");
     } catch (err) {
-      onToast(err instanceof Error ? err.message : "Failed to update care plan.");
+      onToast(err instanceof Error ? err.message : "Failed to save care plan.");
     } finally {
       setSavingCarePlan(false);
     }
@@ -900,8 +936,8 @@ export function PatientAssessmentDetailPage({
         catalog_id: String(prod.id),
         name: prod.name,
         category: prod.category || "Trichology Care",
-        dosage: customDosage || "Once daily",
-        instructions: customInstructions || "Apply as directed",
+        dosage: customDosage.trim(),
+        instructions: customInstructions.trim(),
         duration: "3 months",
         price: prod.price,
       },
@@ -917,8 +953,8 @@ export function PatientAssessmentDetailPage({
       {
         name: customProductName.trim(),
         category: "Custom Formulation",
-        dosage: customDosage || "Once daily",
-        instructions: customInstructions || "Apply as directed",
+        dosage: customDosage.trim(),
+        instructions: customInstructions.trim(),
         duration: "3 months",
       },
     ]);
@@ -1020,6 +1056,15 @@ export function PatientAssessmentDetailPage({
       onToast("Please enter a valid email address.");
       return;
     }
+    const rawAge = patientForm.age.trim();
+    let parsedAge: number | null = null;
+    if (rawAge !== "") {
+      parsedAge = Number(rawAge);
+      if (!Number.isInteger(parsedAge) || parsedAge < 1 || parsedAge > 120) {
+        onToast("Patient age must be a whole number between 1 and 120.");
+        return;
+      }
+    }
 
     setSavingPatient(true);
     try {
@@ -1028,7 +1073,7 @@ export function PatientAssessmentDetailPage({
         phone: cleanPhone,
         email: patientForm.email.trim().toLowerCase() || null,
         gender: patientForm.gender.toLowerCase(),
-        age: patientForm.age ? parseInt(patientForm.age, 10) : null,
+        age: parsedAge,
         medical_conditions: patientForm.medical_conditions,
         city: patientForm.city.trim() || null,
         occupation: patientForm.occupation.trim() || null,
@@ -1170,7 +1215,8 @@ export function PatientAssessmentDetailPage({
   };
 
   const copyDirectUrl = () => {
-    const url = `https://admin.drhairindia.com/patients/${encodeURIComponent(patientId)}/assessments/${encodeURIComponent(referenceNo)}`;
+    const origin = typeof window !== "undefined" ? window.location.origin : "https://admin.drhairindia.com";
+    const url = `${origin}/patients/${encodeURIComponent(patientId)}/assessments/${encodeURIComponent(referenceNo)}`;
     void navigator.clipboard.writeText(url).then(() => {
       setCopiedLink(true);
       onToast("Assessment link copied to clipboard.");
@@ -1180,11 +1226,10 @@ export function PatientAssessmentDetailPage({
 
   const shareOnWhatsApp = () => {
     const pName = patient?.name || "Patient";
-    const directUrl = `https://admin.drhairindia.com/patients/${encodeURIComponent(patientId)}/assessments/${encodeURIComponent(referenceNo)}`;
     const phone = patient?.phone ? patient.phone.replace(/[^0-9]/g, "") : "";
     const cleanPhone = phone.startsWith("91") ? phone : phone ? `91${phone}` : "";
     const text = encodeURIComponent(
-      `Hello ${pName},\n\nYour Dr. Hair AI Scalp Assessment (${referenceNo}) is available for review.\n\n📋 Reference: ${referenceNo}\n🔗 Record: ${directUrl}\n\nOur trichologists are ready to guide your care regimen.`
+      `Hello ${pName},\n\nYour Dr. Hair AI Scalp Assessment (${referenceNo}) is available for review in the Dr. Hair app.\n\n📋 Reference: ${referenceNo}\n📱 Open Dr. Hair App → Care → Assessments\n\nOur trichologists are ready to guide your care regimen.`
     );
     const waUrl = cleanPhone ? `https://wa.me/${cleanPhone}?text=${text}` : `https://wa.me/?text=${text}`;
     window.open(waUrl, "_blank", "noopener,noreferrer");
@@ -1192,16 +1237,16 @@ export function PatientAssessmentDetailPage({
 
   if (loadState === "loading") {
     return (
-      <main className="page-wrap flex min-h-[50vh] flex-col items-center justify-center gap-3 text-slate-500">
+      <div className="page-wrap flex min-h-[50vh] flex-col items-center justify-center gap-3 text-slate-500">
         <LoaderCircle className="animate-spin text-teal-600" size={28} />
         <p className="text-sm font-semibold tracking-wide text-slate-600">Loading patient assessment...</p>
-      </main>
+      </div>
     );
   }
 
   if (loadState === "error" || !assessment) {
     return (
-      <main className="page-wrap w-full min-w-0 py-8">
+      <div className="page-wrap w-full min-w-0 py-8">
         <section className="card rounded-3xl border border-rose-200 bg-rose-50/70 p-8 shadow-xs">
           <div className="flex items-start gap-4">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-rose-100 font-bold text-rose-700">
@@ -1238,7 +1283,7 @@ export function PatientAssessmentDetailPage({
             </button>
           </div>
         </section>
-      </main>
+      </div>
     );
   }
 
@@ -1253,7 +1298,7 @@ export function PatientAssessmentDetailPage({
   const scalpPhotos = assessment.scalp_photos || [];
 
   return (
-    <main className="page-wrap w-full min-w-0 space-y-6 pb-16">
+    <div className="page-wrap w-full min-w-0 space-y-6 pb-16">
       {/* Top Breadcrumb & Action Bar */}
       <nav className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between" aria-label="Assessment Navigation">
         <div className="flex items-center gap-3">
@@ -2433,11 +2478,11 @@ export function PatientAssessmentDetailPage({
 
             <div className="mt-3.5 space-y-3">
               <p className="text-xs text-emerald-900 leading-relaxed">
-                Send the official assessment link to the patient with our customized Dr. Hair portal URL.
+                Share the assessment reference with the patient on WhatsApp so they can view it in the Dr. Hair app.
               </p>
 
               <div className="rounded-xl border border-emerald-200 bg-white p-3 text-[11px] text-slate-700 font-mono break-all leading-normal">
-                https://admin.drhairindia.com/patients/{patientId}/assessments/{referenceNo}
+                Reference: {referenceNo} · Dr. Hair App → Care → Assessments
               </div>
 
               <button
@@ -2805,6 +2850,6 @@ export function PatientAssessmentDetailPage({
           onClose={() => setSelectedPhoto(null)}
         />
       )}
-    </main>
+    </div>
   );
 }
