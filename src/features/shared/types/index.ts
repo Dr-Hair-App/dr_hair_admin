@@ -112,6 +112,9 @@ export interface FeatureRecord {
   group: string;
   enabled: boolean;
   admins: string;
+  allowedCities?: string[];
+  serviceLocation?: string;
+  allowTravelOptIn?: boolean;
 }
 
 export interface ContentRecord {
