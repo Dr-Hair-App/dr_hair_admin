@@ -687,6 +687,39 @@ tbody tr:hover { background-color: #f8fafc; }
 .owner-locked-box span { color: #8290a1; font-size: 8px; line-height: 1.45; }
 .access-security-note { font-size: 9px; }
 .modal-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 0 20px 19px; }
+.modal.add-patient-modal {
+  display: flex;
+  max-height: calc(100dvh - 24px);
+  flex-direction: column;
+  overflow: hidden;
+}
+.add-patient-modal .modal-head,
+.add-patient-modal .modal-actions { flex: 0 0 auto; }
+.add-patient-modal .modal-body {
+  min-height: 0;
+  max-height: min(62dvh, 620px);
+  flex: 0 1 auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.add-patient-modal .modal-actions {
+  border-top: 1px solid #e6ebf0;
+  background: #fff;
+  padding-top: 12px;
+}
+.patient-otp-expansion {
+  min-width: 0;
+  margin-top: -1rem;
+  overflow: hidden;
+  opacity: 0;
+  transition: height .28s cubic-bezier(.2,.75,.25,1), opacity .18s ease, margin-top .28s cubic-bezier(.2,.75,.25,1);
+  will-change: height;
+}
+.patient-otp-expansion.is-open { margin-top: 0; opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .patient-otp-expansion { transition: none; }
+}
 .toast {
   position: fixed;
   right: 24px;

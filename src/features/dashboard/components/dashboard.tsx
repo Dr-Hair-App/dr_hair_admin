@@ -18,11 +18,13 @@ import {
   Phone,
   Search,
   UsersRound,
+  UserPlus,
   X,
 } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Skeleton, StatusPill } from "../../shared/components/ui";
+import { AddPatientDialog, type NewPatient } from "../../admin-users/components/add-patient-dialog";
 import { cachedFetch, TTL_PROFILES } from "../../shared/lib/api-cache";
 import type {
   AdminDashboardSummary,
@@ -89,6 +91,7 @@ export function Dashboard({
   const [registeredPatientsState, setRegisteredPatientsState] = useState<
     "loading" | "ready" | "error"
   >("loading");
+  const [showAddPatient, setShowAddPatient] = useState(false);
   const [liveBookings, setLiveBookings] = useState<BookingRecord[]>([]);
   const [clinicDoctorName, setClinicDoctorName] = useState("");
   const [liveBookingsLoaded, setLiveBookingsLoaded] = useState(false);
@@ -117,6 +120,27 @@ export function Dashboard({
   const permitted = (permission: string) =>
     isSuper || permissions.includes(permission);
   const canViewPatients = permitted("patients.view");
+  const canEditPatients = permitted("patients.edit");
+  const handlePatientCreated = (patient: NewPatient) => {
+    const id = String(patient.id ?? "");
+    const patientName = typeof patient.name === "string" && patient.name.trim() ? patient.name.trim() : "New patient";
+    if (id) {
+      setRegisteredPatients((current) => [{
+        id,
+        patientCode: String(patient.patient_code || ""),
+        name: patientName,
+        initials: patientName.split(/\s+/).map((part) => part[0] || "").join("").slice(0, 2).toUpperCase(),
+        email: String(patient.email || ""),
+        phone: String(patient.phone || ""),
+        age: typeof patient.age === "number" ? patient.age : null,
+        gender: String(patient.gender || ""),
+        city: String(patient.city || ""),
+        createdAt: String(patient.created_at || new Date().toISOString()),
+      }, ...current.filter((entry) => entry.id !== id)]);
+      setRegisteredPatientTotal((count) => count + 1);
+      if (patient.patient_code) onAudit("created patient account", patient.patient_code);
+    }
+  };
   useEffect(() => {
     const targetAnchor = anchor || window.location.hash.slice(1);
     if (!targetAnchor) return;
@@ -611,6 +635,8 @@ export function Dashboard({
           permissions={permissions}
           onAudit={onAudit}
           onToast={onToast}
+          canCreatePatients={canEditPatients}
+          onCreatePatient={() => setShowAddPatient(true)}
         />
       )}
 
@@ -740,6 +766,11 @@ export function Dashboard({
           }}
         />
       )}
+      {showAddPatient && <AddPatientDialog
+        onClose={() => setShowAddPatient(false)}
+        onCreated={handlePatientCreated}
+        onToast={onToast}
+      />}
     </div>
   );
 }
@@ -1221,6 +1252,8 @@ function RegisteredPatients({
   permissions = [],
   onAudit = () => {},
   onToast = () => {},
+  canCreatePatients = false,
+  onCreatePatient,
 }: {
   patients: RegisteredPatient[];
   totalCount: number;
@@ -1229,6 +1262,8 @@ function RegisteredPatients({
   permissions?: string[];
   onAudit?: (action: string, target: string) => void;
   onToast?: (message: string) => void;
+  canCreatePatients?: boolean;
+  onCreatePatient?: () => void;
 }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -1409,6 +1444,7 @@ function RegisteredPatients({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
+          {canCreatePatients && <button type="button" className="button button-primary" onClick={onCreatePatient}><UserPlus size={14} />Add New Patient</button>}
           {permissions.includes("patients.export") && <button type="button" className="button button-secondary" onClick={() => void exportPatientRecords()} disabled={exportingPatients}>
             <Download size={14} />
             {exportingPatients ? "Exporting…" : "Export Records"}

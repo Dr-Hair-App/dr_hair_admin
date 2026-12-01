@@ -11,10 +11,12 @@ import {
   AlertTriangle,
   RefreshCw,
   UsersRound,
+  UserPlus,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Avatar, PageHeader, TableToolbar, Modal } from "../../shared/components/ui";
+import { AddPatientDialog, type NewPatient } from "./add-patient-dialog";
 import { AdminTab, AdminTabBar } from "../../shared/components/admin-tab-bar";
 import type { Role } from "../../shared/types";
 import { cachedFetch, TTL_PROFILES } from "../../shared/lib/api-cache";
@@ -70,6 +72,7 @@ export function PatientAccountManagement({
   const [userSearch, setUserSearch] = useState("");
   const [debouncedUserSearch, setDebouncedUserSearch] = useState("");
   const [userStatusFilter, setUserStatusFilter] = useState<"All" | "Active" | "Blocked">("All");
+  const [showAddPatient, setShowAddPatient] = useState(false);
 
   // Debounce search input by 350ms and enforce min-length >= 2 or empty
   useEffect(() => {
@@ -100,6 +103,25 @@ export function PatientAccountManagement({
     setLoadingUsers(true);
     setUsersLoadError("");
   }, []);
+
+  const handlePatientCreated = (patient: NewPatient) => {
+    if (selectedSegment !== "accounts_assessments") switchSegment("accounts_assessments");
+    const id = patient.id;
+    if (id === undefined || id === null) return;
+    const created: LoginUserRecord = {
+      id: typeof id === "number" ? id : String(id),
+      patient_code: patient.patient_code,
+      name: patient.name || "New patient",
+      phone: patient.phone,
+      email: patient.email,
+      status: "active",
+      is_blocked: false,
+      created_at: patient.created_at,
+    };
+    setUsers((current) => [created, ...current.filter((user) => String(user.id) !== String(id))]);
+    setUsersTotal((count) => count + 1);
+    if (patient.patient_code) onAudit?.("created patient account", patient.patient_code);
+  };
 
   // Load user login activity list
   const loadUsers = useCallback(async () => {
@@ -317,12 +339,13 @@ export function PatientAccountManagement({
         eyebrow="Management · Super Admin"
         title="Patient accounts"
         description="Review patient login access and manage active or blocked accounts."
-        action={
+        action={<div className="flex flex-wrap gap-2">
+          {isSuperAdmin && <button type="button" className="button button-primary" onClick={() => setShowAddPatient(true)}><UserPlus size={14} />Add New Patient</button>}
           <button className="button button-secondary" onClick={() => { void loadUsers(); }} disabled={loadingUsers} title="Refresh patient accounts from the API">
             <RefreshCw size={14} className={loadingUsers ? "animate-spin" : ""} />
             {loadingUsers ? "Refreshing..." : "Refresh"}
           </button>
-        }
+        </div>}
       />
 
       <section className="card">
@@ -668,6 +691,11 @@ export function PatientAccountManagement({
           </div>
         </Modal>
       )}
+      {showAddPatient && <AddPatientDialog
+        onClose={() => setShowAddPatient(false)}
+        onCreated={handlePatientCreated}
+        onToast={onToast}
+      />}
     </div>
   );
 }
