@@ -454,7 +454,7 @@ export function PatientAccountManagement({
                           <div>
                             <div className="person-name font-semibold text-slate-900">{u.name}</div>
                             <div className="text-xs text-slate-500 font-mono">{u.patient_code || `PT-${u.id}`}</div>
-                            {selectedSegment === "accounts_assessments" && <div className={`mt-0.5 text-[10px] font-medium ${u.has_completed_assessment ? "text-emerald-700" : "text-slate-400"}`}>{u.has_completed_assessment ? "Assessment complete" : "Assessment not completed"}</div>}
+                            {selectedSegment === "accounts_assessments" && <div className={`mt-0.5 text-[11px] font-medium ${u.has_completed_assessment ? "text-emerald-700" : "text-slate-500"}`}>{u.has_completed_assessment ? "Assessment complete" : "Assessment not completed"}</div>}
                           </div>
                         </div>
                       </td>
@@ -475,7 +475,7 @@ export function PatientAccountManagement({
                           </span>
                         )}
                         {isBlocked && u.blocked_reason && (
-                          <div className="text-[10px] text-red-600 truncate max-w-[150px]" title={u.blocked_reason}>
+                          <div className="max-w-[240px] whitespace-normal break-words text-[11px] leading-snug text-red-700" title={u.blocked_reason}>
                             {u.blocked_reason}
                           </div>
                         )}

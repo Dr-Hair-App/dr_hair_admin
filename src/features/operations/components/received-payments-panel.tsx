@@ -124,13 +124,13 @@ export function ReceivedPaymentsPanel({ onToast }: { onToast: (message: string) 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Total Collected</span>
-            <span className="p-2 bg-emerald-50 text-emerald-600 rounded-xl">
+            <span className="text-xs font-medium text-slate-600">Total collected</span>
+            <span className="p-2 bg-teal-50 text-teal-700 rounded-xl">
               <DollarSign size={18} />
             </span>
           </div>
           <div className="mt-3">
-            <div className="text-2xl font-black text-slate-800">
+            <div className="text-2xl font-semibold tabular-nums text-slate-800">
               {summary ? `₹${summary.total_collected.toLocaleString("en-IN")}` : "—"}
             </div>
             <div className="text-[11px] text-slate-400 mt-1">{summary ? `${summary.paid_count} successful payments` : loading ? "Loading summary…" : "Summary unavailable"}</div>
@@ -139,13 +139,13 @@ export function ReceivedPaymentsPanel({ onToast }: { onToast: (message: string) 
 
         <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Order Revenue</span>
-            <span className="p-2 bg-sky-50 text-sky-600 rounded-xl">
+            <span className="text-xs font-medium text-slate-600">Order revenue</span>
+            <span className="p-2 bg-slate-100 text-slate-600 rounded-xl">
               <ShoppingBag size={18} />
             </span>
           </div>
           <div className="mt-3">
-            <div className="text-2xl font-black text-slate-800">
+            <div className="text-2xl font-semibold tabular-nums text-slate-800">
               {summary ? `₹${summary.order_revenue.toLocaleString("en-IN")}` : "—"}
             </div>
             <div className="text-[11px] text-slate-400 mt-1">E-commerce products & regimens</div>
@@ -154,13 +154,13 @@ export function ReceivedPaymentsPanel({ onToast }: { onToast: (message: string) 
 
         <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Consultation Revenue</span>
-            <span className="p-2 bg-teal-50 text-teal-600 rounded-xl">
+            <span className="text-xs font-medium text-slate-600">Consultation revenue</span>
+            <span className="p-2 bg-slate-100 text-slate-600 rounded-xl">
               <Stethoscope size={18} />
             </span>
           </div>
           <div className="mt-3">
-            <div className="text-2xl font-black text-slate-800">
+            <div className="text-2xl font-semibold tabular-nums text-slate-800">
               {summary ? `₹${summary.appointment_revenue.toLocaleString("en-IN")}` : "—"}
             </div>
             <div className="text-[11px] text-slate-400 mt-1">In-clinic OPD consultation fees</div>
@@ -169,13 +169,13 @@ export function ReceivedPaymentsPanel({ onToast }: { onToast: (message: string) 
 
         <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Transactions</span>
-            <span className="p-2 bg-indigo-50 text-indigo-600 rounded-xl">
+            <span className="text-xs font-medium text-slate-600">Transactions</span>
+            <span className="p-2 bg-slate-100 text-slate-600 rounded-xl">
               <CreditCard size={18} />
             </span>
           </div>
           <div className="mt-3">
-            <div className="text-2xl font-black text-slate-800">
+            <div className="text-2xl font-semibold tabular-nums text-slate-800">
               {summary ? summary.total_transactions : "—"}
             </div>
             <div className="text-[11px] text-slate-400 mt-1">Combined orders & appointments</div>

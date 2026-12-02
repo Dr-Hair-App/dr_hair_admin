@@ -1382,11 +1382,11 @@ export function PatientAssessmentDetailPage({
           <section className="card overflow-hidden rounded-3xl border border-slate-200/90 bg-white p-6 shadow-xs sm:p-7">
             <div className="flex flex-col gap-4 border-b border-slate-100 pb-6 sm:flex-row sm:items-start sm:justify-between">
               <div>
-                <div className="flex items-center gap-2 text-[11px] font-bold tracking-wider text-teal-700 uppercase">
+                <div className="flex items-center gap-2 text-[11px] font-semibold text-teal-700">
                   <Stethoscope size={14} />
                   <span>Trichology Assessment Record</span>
                 </div>
-                <h1 className="mt-1.5 text-2xl font-extrabold tracking-tight text-[#1A365D] sm:text-3xl">
+                <h1 className="mt-1.5 text-2xl font-semibold tracking-tight text-[#1A365D] sm:text-3xl">
                   {pName}
                 </h1>
                 <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
@@ -1404,8 +1404,8 @@ export function PatientAssessmentDetailPage({
               {/* Status & Override Pills */}
               <div className="flex flex-wrap items-center gap-2">
                 {isOverridden && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-purple-200 bg-purple-50 px-3 py-1 text-xs font-extrabold text-purple-800 shadow-2xs">
-                    <ShieldCheck size={12} className="text-purple-600" />
+                  <span className="inline-flex items-center gap-1 rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-800 shadow-2xs">
+                    <ShieldCheck size={12} className="text-teal-700" />
                     Doctor Override Active
                   </span>
                 )}
@@ -1475,9 +1475,9 @@ export function PatientAssessmentDetailPage({
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-1">
-                    <p className="text-[11px] font-bold text-teal-800 uppercase tracking-wide">Scalp Score</p>
+                    <p className="text-[11px] font-semibold text-teal-800">Scalp score</p>
                     {aiOverride?.scalp_score != null && (
-                      <span className="text-[9px] font-extrabold text-purple-700 bg-purple-100 rounded-sm px-1">MD</span>
+                      <span className="rounded-sm bg-teal-100 px-1 text-[10px] font-medium text-teal-800" title="Updated by a doctor">Doctor edited</span>
                     )}
                   </div>
                   <p className="text-xs font-semibold text-teal-950 truncate">
@@ -1493,9 +1493,9 @@ export function PatientAssessmentDetailPage({
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-1">
-                    <p className="text-[11px] font-bold text-blue-800 uppercase tracking-wide">Stage & Pattern</p>
+                    <p className="text-[11px] font-semibold text-blue-800">Stage &amp; pattern</p>
                     {aiOverride?.hair_loss_stage && (
-                      <span className="text-[9px] font-extrabold text-purple-700 bg-purple-100 rounded-sm px-1">MD</span>
+                      <span className="rounded-sm bg-teal-100 px-1 text-[10px] font-medium text-teal-800" title="Updated by a doctor">Doctor edited</span>
                     )}
                   </div>
                   <p className="truncate text-xs font-bold text-blue-950">
@@ -1511,9 +1511,9 @@ export function PatientAssessmentDetailPage({
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-1">
-                    <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">Primary Concern</p>
+                    <p className="text-[11px] font-semibold text-slate-600">Primary concern</p>
                     {aiOverride?.primary_concern && (
-                      <span className="text-[9px] font-extrabold text-purple-700 bg-purple-100 rounded-sm px-1">MD</span>
+                      <span className="rounded-sm bg-teal-100 px-1 text-[10px] font-medium text-teal-800" title="Updated by a doctor">Doctor edited</span>
                     )}
                   </div>
                   <p className="truncate text-xs font-bold text-slate-800">
@@ -1532,8 +1532,8 @@ export function PatientAssessmentDetailPage({
                   <FileText size={16} />
                 </div>
                 <div>
-                  <h2 className="text-base font-bold text-indigo-950">Clinical Audit Notes</h2>
-                  <p className="text-xs text-indigo-700">Physician diagnosis insights, clinical observations & notes</p>
+                  <h2 className="text-base font-semibold text-slate-900">Clinical audit notes</h2>
+                  <p className="text-xs text-slate-600">Physician diagnosis insights, clinical observations &amp; notes</p>
                 </div>
               </div>
               {assessment.clinical_notes?.updated_at && (

@@ -644,7 +644,7 @@ export function Dashboard({
         className="mb-4 grid grid-cols-1 gap-4 lg:grid-cols-12"
         aria-label="Clinic operations"
       >
-        <article className="card overflow-hidden rounded-[28px] lg:col-span-5">
+        <article className="card overflow-hidden rounded-2xl lg:col-span-5">
           <div className="card-head">
             <div>
               <span className="eyebrow">Care operations</span>
@@ -686,7 +686,7 @@ export function Dashboard({
           )}
         </article>
         <div className="grid grid-cols-1 gap-4 lg:col-span-7">
-          <article className="card overflow-hidden rounded-[28px]">
+          <article className="card overflow-hidden rounded-2xl">
             <div className="card-head">
               <div>
                 <h2 className="card-title">Recent activity</h2>
@@ -823,7 +823,7 @@ function Kpi({
   const content = (
     <div className="flex h-full flex-col justify-between">
       <div className="flex items-start justify-between gap-2">
-        <span className="kpi-label min-w-0 text-[11px] font-bold uppercase tracking-[.08em] leading-snug text-slate-500 line-clamp-2">
+        <span className="kpi-label min-w-0 text-xs font-medium leading-snug text-slate-500 line-clamp-2">
           {label}
         </span>
         <span
@@ -834,7 +834,7 @@ function Kpi({
       </div>
       <div className="my-2.5">
         <span
-          className={`text-3xl font-extrabold tracking-tight text-slate-800 transition-colors ${toneStyles.accent}`}
+          className={`text-3xl font-semibold tabular-nums text-slate-800 transition-colors ${toneStyles.accent}`}
         >
           {value}
         </span>
@@ -1097,7 +1097,7 @@ function SelectedDateAppointments({
 
   return (
     <article
-      className="card overflow-hidden rounded-[28px] lg:col-span-7 xl:col-span-8 flex flex-col justify-between"
+      className="card overflow-hidden rounded-2xl lg:col-span-7 xl:col-span-8 flex flex-col justify-between"
       aria-live="polite"
       aria-label={title}
     >
@@ -1429,7 +1429,7 @@ function RegisteredPatients({
   return (
     <section
       id="registered-patients"
-      className="card mb-5 overflow-hidden rounded-[28px] border border-slate-200/80 shadow-xs"
+      className="card mb-5 overflow-hidden rounded-2xl border border-slate-200/80 shadow-xs"
       aria-labelledby="registered-patients-title"
     >
       <div className="section-row border-b border-slate-100">

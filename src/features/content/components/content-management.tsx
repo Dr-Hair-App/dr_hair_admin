@@ -1232,7 +1232,7 @@ export function ContentManagement({
 
       {/* Top Content Type Switcher */}
       <div className={`flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3 mb-4 ${scope !== "all" ? "hidden" : ""}`}>
-        <div className="inline-flex p-1 bg-slate-100 rounded-xl gap-1 text-xs font-semibold">
+        <div className="inline-flex p-1 bg-slate-100 rounded-xl gap-1 text-xs font-semibold" role="group" aria-label="Content type">
           {scope !== "home" && <button
             className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-all ${activeTab === "videos"
               ? "bg-white text-teal-800 shadow-sm"
@@ -1241,6 +1241,7 @@ export function ContentManagement({
             onClick={() => {
               selectContentTab("videos");
             }}
+            aria-pressed={activeTab === "videos"}
           >
             <Video size={14} className={activeTab === "videos" ? "text-teal-600" : ""} />
             <span>Educational Videos ({videos.length})</span>
@@ -1254,6 +1255,7 @@ export function ContentManagement({
             onClick={() => {
               selectContentTab("reviews");
             }}
+            aria-pressed={activeTab === "reviews"}
           >
             <Star size={14} className={activeTab === "reviews" ? "text-amber-500 fill-amber-500" : ""} />
             <span>Patient Reviews ({reviews.length})</span>
@@ -1267,6 +1269,7 @@ export function ContentManagement({
             onClick={() => {
               selectContentTab("banners");
             }}
+            aria-pressed={activeTab === "banners"}
           >
             <ImageIcon size={14} className={activeTab === "banners" ? "text-[#0D9488]" : ""} />
             <span>Home Banners & Media ({banners.length})</span>
@@ -1274,11 +1277,13 @@ export function ContentManagement({
         </div>
 
         {/* View Toggle */}
-        <div className="inline-flex items-center gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200">
+        <div className="inline-flex items-center gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200" role="group" aria-label="Content layout">
           <button
             className={`p-1.5 rounded ${viewMode === "grid" ? "bg-white text-teal-700 shadow-sm" : "text-slate-400"}`}
             onClick={() => setViewMode("grid")}
             title="Grid view"
+            aria-label="Grid view"
+            aria-pressed={viewMode === "grid"}
           >
             <LayoutGrid size={14} />
           </button>
@@ -1286,6 +1291,8 @@ export function ContentManagement({
             className={`p-1.5 rounded ${viewMode === "table" ? "bg-white text-teal-700 shadow-sm" : "text-slate-400"}`}
             onClick={() => setViewMode("table")}
             title="Table view"
+            aria-label="Table view"
+            aria-pressed={viewMode === "table"}
           >
             <List size={14} />
           </button>
@@ -1295,7 +1302,7 @@ export function ContentManagement({
       {/* Category filters */}
       <div className="mb-3">
         {/* Category Filters */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-thin text-xs">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-thin text-xs" role="group" aria-label="Filter by category">
           <span className="text-slate-400 font-medium text-[11px] mr-1">Category:</span>
           <button
             className={`px-2.5 py-1 rounded-full font-medium transition-colors whitespace-nowrap ${selectedCategory === "All"
@@ -1303,6 +1310,7 @@ export function ContentManagement({
               : "bg-slate-100 text-slate-600 hover:bg-slate-200"
               }`}
             onClick={() => setSelectedCategory("All")}
+            aria-pressed={selectedCategory === "All"}
           >
             All
           </button>
@@ -1314,6 +1322,7 @@ export function ContentManagement({
                 : "bg-slate-100 text-slate-600 hover:bg-slate-200"
                 }`}
               onClick={() => setSelectedCategory(cat)}
+              aria-pressed={selectedCategory === cat}
             >
               {cat}
             </button>

@@ -39,7 +39,7 @@ export function HairTestsPage({
   useEffect(() => {
     const controller = new AbortController();
     cachedFetch("/api/admin/users?page=1&limit=100", { signal: controller.signal }, TTL_PROFILES.navigationShort)
-      .then((res) => (res.ok ? res.json() : null))
+      .then((res) => (res.ok ? (res.json() as Promise<{ data?: { items?: Record<string, unknown>[] } }>) : null))
       .then((result) => {
         const items = result?.data?.items;
         if (Array.isArray(items) && items.length > 0) {
@@ -79,10 +79,10 @@ export function HairTestsPage({
   const [patientConsentConfirmed, setPatientConsentConfirmed] = useState(false);
   const [updatingReportVisibility, setUpdatingReportVisibility] = useState(false);
 
-  const canUpload = permissions.includes("hair-tests.upload") || role === "super-admin";
-  const canSubmit = permissions.includes("hair-tests.submit") || role === "super-admin";
-  const canApprove = permissions.includes("reports.approve") || permissions.includes("assessments.review") || role === "super-admin";
-  const canShare = permissions.includes("reports.share") || permissions.includes("documents.share") || role === "super-admin";
+  const canUpload = permissions.includes("hair-tests.upload");
+  const canSubmit = permissions.includes("hair-tests.submit");
+  const canApprove = permissions.includes("reports.approve") || permissions.includes("assessments.review");
+  const canShare = permissions.includes("reports.share") || permissions.includes("documents.share");
   const canViewAllReports = permissions.includes("documents.view") || canApprove || canShare;
   const reportListEndpoint = canViewAllReports ? "/api/admin/reports" : "/api/admin/reports/mine";
   const canView = permissions.includes("hair-tests.view") || canUpload || canApprove || canShare;
@@ -91,10 +91,10 @@ export function HairTestsPage({
     try {
       const [testsRes, reportsRes] = await Promise.all([
         cachedFetch("/api/admin/hair-tests?limit=50", { signal }, TTL_PROFILES.navigationShort)
-          .then((res) => (res.ok ? res.json() : null))
+          .then((res) => (res.ok ? (res.json() as Promise<{ data?: { items?: Record<string, unknown>[] }; items?: Record<string, unknown>[] }>) : null))
           .catch(() => null),
         cachedFetch(reportListEndpoint, { signal }, TTL_PROFILES.navigationShort)
-          .then((res) => (res.ok ? res.json() : null))
+          .then((res) => (res.ok ? (res.json() as Promise<{ data?: { reports?: Record<string, unknown>[] } }>) : null))
           .catch(() => null),
       ]);
 
@@ -133,7 +133,9 @@ export function HairTestsPage({
             fileSize: photoBytes || undefined,
             status: isApproved ? "Approved" : isInReview ? "In review" : "Draft",
             aiAssessmentStatus: String(
-              t.ai_assessment?.ai_status === "unavailable"
+              (t.ai_assessment && typeof t.ai_assessment === "object"
+                ? (t.ai_assessment as Record<string, unknown>).ai_status
+                : undefined) === "unavailable"
                 ? "unavailable"
                 : t.ai_assessment_status || (t.ai_assessment ? "ready" : "not_available")
             ) as NonNullable<HairTestRecord["aiAssessmentStatus"]>,
@@ -221,7 +223,7 @@ export function HairTestsPage({
       });
 
       if (res.ok) {
-        const body = await res.json();
+        const body = (await res.json()) as { data?: Record<string, unknown> };
         const r = body.data || {};
         const newRecord: HairTestRecord = {
           id: String(r.id || `rpt_${Date.now().toString().slice(-6)}`),
@@ -247,7 +249,9 @@ export function HairTestsPage({
         const saved = r.compressed === true && storedBytes > 0 && storedBytes < file.size
           ? ` Lossless storage saved ${Math.round((1 - storedBytes / file.size) * 100)}%.`
           : "";
-        const delivery = r.notification_delivery || {};
+        const delivery = (r.notification_delivery && typeof r.notification_delivery === "object"
+          ? r.notification_delivery
+          : {}) as { inboxCreated?: boolean; pushStatus?: string; pushSent?: number; pushFailed?: number };
         const notificationMessage = delivery.inboxCreated
           ? delivery.pushStatus === "sent"
             ? `In-app notification saved and push sent to ${delivery.pushSent} device${delivery.pushSent === 1 ? "" : "s"}.`
@@ -261,7 +265,7 @@ export function HairTestsPage({
           ? `Clinical report uploaded and shared. ${notificationMessage}${saved}`
           : `Clinical report uploaded privately.${saved} Share with patient when ready.`);
       } else {
-        const err = await res.json().catch(() => ({}));
+        const err = (await res.json().catch(() => ({}))) as { message?: string };
         onToast(err.message || "Failed to upload report.");
       }
     } catch {
@@ -283,7 +287,7 @@ export function HairTestsPage({
         body: JSON.stringify({ status: backendStatus }),
       });
       if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
+        const err = (await res.json().catch(() => ({}))) as { message?: string };
         onToast(err.message || "Failed to update assessment status.");
         return;
       }
@@ -315,10 +319,10 @@ export function HairTestsPage({
         }
       );
       if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
+        const err = (await res.json().catch(() => ({}))) as { message?: string };
         throw new Error(err.message || "Failed to update report visibility.");
       }
-      const json = await res.json().catch(() => ({}));
+      const json = (await res.json().catch(() => ({}))) as { data?: { visibility?: string } };
       const updatedVis = (json?.data?.visibility as HairTestStatus) || targetVisibility;
       setRecords((curr) =>
         curr.map((item) => (item.id === record.id ? { ...item, status: updatedVis } : item))
@@ -395,8 +399,8 @@ export function HairTestsPage({
               <small>{file ? `${file.name} · ${(file.size / 1024 / 1024).toFixed(1)} MiB` : "File is private by default. Eligible small reports are losslessly compressed only when the stored result is smaller."}</small>
             </label>
           </div>
-          {canShare && <label className="mt-3 flex cursor-pointer items-start gap-2 rounded-xl border border-slate-200 bg-[#FAFBFD] p-3 text-xs leading-5 text-slate-700"><input type="checkbox" checked={shareOnUpload} onChange={(event) => { setShareOnUpload(event.target.checked); setUploadConsentConfirmed(false); }} className="mt-1 accent-teal-700" disabled={uploading} /><span>Share with the selected patient and send an app notification after upload.</span></label>}
-          {canShare && shareOnUpload && <label className="mt-2 flex cursor-pointer items-start gap-2 rounded-xl border border-teal-100 bg-teal-50/60 p-3 text-xs leading-5 text-teal-950"><input type="checkbox" checked={uploadConsentConfirmed} onChange={(event) => setUploadConsentConfirmed(event.target.checked)} className="mt-1 accent-teal-700" disabled={uploading} /><span>I confirmed this patient agrees to receive the report in their signed-in app.</span></label>}
+          {canShare && <label className="mx-[17px] mb-3 mt-1 flex cursor-pointer items-start gap-2 rounded-xl border border-slate-200 bg-[#FAFBFD] p-3 text-xs leading-5 text-slate-700"><input type="checkbox" checked={shareOnUpload} onChange={(event) => { setShareOnUpload(event.target.checked); setUploadConsentConfirmed(false); }} className="mt-1 accent-teal-700" disabled={uploading} /><span>Share with the selected patient and send an app notification after upload.</span></label>}
+          {canShare && shareOnUpload && <label className="mx-[17px] mb-3 mt-2 flex cursor-pointer items-start gap-2 rounded-xl border border-teal-100 bg-teal-50/60 p-3 text-xs leading-5 text-teal-950"><input type="checkbox" checked={uploadConsentConfirmed} onChange={(event) => setUploadConsentConfirmed(event.target.checked)} className="mt-1 accent-teal-700" disabled={uploading} /><span>I confirmed this patient agrees to receive the report in their signed-in app.</span></label>}
           <div className="hair-test-form-actions">
             <button className="button button-primary" type="submit" disabled={uploading || (shareOnUpload && (!canShare || !uploadConsentConfirmed))}>
               {uploading ? <Loader2 size={14} className="animate-spin" /> : <FileUp size={14} />}

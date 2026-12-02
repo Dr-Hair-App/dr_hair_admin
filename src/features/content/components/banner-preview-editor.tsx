@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ChevronDown, ChevronUp, Eye, EyeOff, Grip, Smartphone, Tablet } from "lucide-react";
+import { BatteryFull, Bell, ChevronDown, ChevronUp, Eye, EyeOff, Grip, Menu, Signal, Smartphone, Tablet, Wifi } from "lucide-react";
 import type { BannerContentItem, BannerLayerId, BannerLayerLayout } from "../types";
 
 const layerNames: Record<BannerLayerId, string> = {
@@ -239,8 +239,8 @@ export function BannerPreviewEditor({
 
       <div className={`banner-device-frame banner-device-frame--${previewDevice}`}>
         <div className="banner-device-notch" />
-        <div className="banner-device-status"><span>9:41</span><span>●●● ▰</span></div>
-        <div className="banner-device-appbar"><span className="banner-device-menu">☰</span><strong>Dr. Hair</strong><span className="banner-device-bell">♧</span></div>
+        <div className="banner-device-status"><span>9:41</span><span className="inline-flex items-center gap-1" aria-label="Signal, Wi-Fi, and battery"><Signal size={9} /><Wifi size={9} /><BatteryFull size={11} /></span></div>
+        <div className="banner-device-appbar"><Menu size={17} className="banner-device-menu" aria-hidden="true" /><strong>Dr. Hair</strong><Bell size={16} className="banner-device-bell" aria-hidden="true" /></div>
         <div
           ref={canvasRef}
           className={`banner-device-art banner-device-art--${isHero ? "hero" : "card"}`}
