@@ -2641,6 +2641,8 @@ tbody tr:hover { background-color: #f8fafc; }
 }
 .admin-tab-bar--wide { width: 100%; }
 .admin-tab-bar > .admin-tab { border-radius: 999px; }
+.product-workspace-page .commerce-section-tabs .admin-tab-indicator { border-radius: 999px; }
+.product-workspace-page .commerce-toolbar .button-primary { border-radius: 999px; }
 .product-editor-nav { display: flex; gap: 4px; overflow-x: auto; border: 1px solid #dbe5eb; border-radius: 999px; padding: 4px; }
 .product-editor-nav > .product-editor-tab { min-height: 40px; border: 0; border-radius: 999px; padding: 0 10px; }
 .product-editor-nav > .product-editor-tab[aria-selected="true"] { background: transparent; color: #fff; }

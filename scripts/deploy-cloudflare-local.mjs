@@ -18,10 +18,10 @@ for (const [name, value] of Object.entries({
   if (!value) throw new Error(`${name} must be set to the selected Cloudflare environment before deployment.`);
 }
 
-const run = (command, args) => {
-  const result = spawnSync(command, args, { cwd: projectRoot, stdio: 'inherit' });
+const runNodeCli = (entrypoint, args) => {
+  const result = spawnSync(process.execPath, [entrypoint, ...args], { cwd: projectRoot, stdio: 'inherit' });
   if (result.error) throw result.error;
-  if (result.status !== 0) throw new Error(`${command} exited with status ${result.status}`);
+  if (result.status !== 0) throw new Error(`${path.basename(entrypoint)} exited with status ${result.status}`);
 };
 
 const backendServiceName = 'dr-hair-backend';
@@ -54,7 +54,7 @@ const workerConfig = {
 
 let movedBuildOutput = false;
 try {
-  run('npx', ['cf', 'build']);
+  runNodeCli(path.join(projectRoot, 'node_modules', 'cf', 'bin', 'cf'), ['build']);
   if (!fs.existsSync(buildOutput)) throw new Error('Cloudflare build output was not created.');
   if (fs.existsSync(uploadOutput)) {
     fs.rmSync(uploadOutput, { recursive: true, force: true });
@@ -63,7 +63,7 @@ try {
   fs.renameSync(buildOutput, uploadOutput);
   movedBuildOutput = true;
   fs.writeFileSync(wranglerConfigPath, `${JSON.stringify(workerConfig, null, 2)}\n`);
-  run('npx', ['wrangler', 'deploy', '--config', '.wrangler-admin-direct.jsonc']);
+  runNodeCli(path.join(projectRoot, 'node_modules', 'wrangler', 'bin', 'wrangler.js'), ['deploy', '--config', '.wrangler-admin-direct.jsonc']);
 } finally {
   if (movedBuildOutput && fs.existsSync(uploadOutput) && !fs.existsSync(buildOutput)) {
     fs.renameSync(uploadOutput, buildOutput);
