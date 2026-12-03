@@ -1143,9 +1143,7 @@ function ProductEditor({
 
     try {
       const prepared = await prepareSmartImage(file);
-      // Retain the source if the browser cannot safely create an optimized
-      // variant (for example HEIC on browsers without a decoder).
-      stagedFiles.current.set(tempId, prepared.variants[0]?.file ?? prepared.original);
+      stagedFiles.current.set(tempId, prepared.original);
       setUploadMeta((prev) => ({ ...prev, [tempId]: { status: "ready", file } }));
       setForm((prev) => ({
         ...prev,

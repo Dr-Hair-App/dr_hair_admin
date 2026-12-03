@@ -1,21 +1,31 @@
 "use client";
 
-import { Check, Search, X } from "lucide-react";
+import { Check, ChevronDown, FileUp, Search, X } from "lucide-react";
 import { createPortal } from "react-dom";
-import { useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ButtonHTMLAttributes,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type SelectHTMLAttributes,
+} from "react";
 import type { Status } from "../types";
 
 export function StatusPill({ status }: { status: Status | string }) {
   const key = status.toLowerCase();
   const className =
-    key === "active" ? "status-active" :
-    key === "new" ? "status-new" :
-    key === "preparing" ? "status-preparing" :
+    key === "active" || key === "shared" ? "status-active" :
+    key === "new" || key === "ai ready" ? "status-new" :
+    key === "preparing" || key === "ai queued" || key === "ai processing" ? "status-preparing" :
     key === "shipped" || key === "in consultation" ? "status-shipped" :
-    key === "needs attention" || key === "return requested" || key === "review" || key === "arrived" ? "status-review" :
-    key === "paid" || key === "completed" || key === "delivered" ? "status-completed" :
+    key === "needs attention" || key === "return requested" || key === "review" || key === "in review" || key === "arrived" ? "status-review" :
+    key === "paid" || key === "completed" || key === "delivered" || key === "approved" ? "status-completed" :
     key === "partially refunded" ? "status-review" :
-    key === "failed" || key === "refunded" || key === "cancelled" || key === "no show" ? "status-cancelled" :
+    key === "failed" || key === "ai failed" || key === "refunded" || key === "cancelled" || key === "no show" ? "status-cancelled" :
     key === "published" ? "status-published" :
     key === "pending" ? "status-pending" :
     key === "draft" ? "status-draft" :
@@ -46,21 +56,276 @@ export function TableToolbar({
   value, onChange, placeholder = "Search...", right,
 }: { value: string; onChange: (value: string) => void; placeholder?: string; right?: React.ReactNode }) {
   return (
-    <div className="toolbar flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between" role="search" aria-label="Table filters and search">
-      <div className="toolbar-left min-w-0 w-full sm:w-auto">
-        <label className="input-search w-full min-w-0 sm:min-w-[210px]" aria-label={placeholder}>
-          <Search size={14} aria-hidden="true" />
+    <div className="toolbar flex min-w-0 flex-col gap-3 lg:flex-row lg:items-center lg:justify-between" role="search" aria-label="Table filters and search">
+      <div className="toolbar-left min-w-0 w-full lg:flex-1 lg:max-w-md">
+        <label className="ui-control-no-ring flex h-10 w-full min-w-0 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 text-slate-400" aria-label={placeholder}>
+          <Search size={15} className="shrink-0 text-slate-400" aria-hidden="true" />
           <input
             type="search"
             value={value}
             onChange={(event) => onChange(event.target.value)}
             placeholder={placeholder}
             aria-label={placeholder}
+            className="ui-control-no-ring h-full w-full min-w-0 border-0 bg-transparent py-0 text-xs leading-normal text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-0"
           />
         </label>
       </div>
-      {right && <div className="toolbar-right flex min-w-0 w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">{right}</div>}
+      {right && <div className="toolbar-right flex min-w-0 w-full flex-wrap items-center gap-2 lg:w-auto lg:justify-end">{right}</div>}
     </div>
+  );
+}
+
+export function FormField({
+  label,
+  hint,
+  error,
+  htmlFor,
+  required,
+  className = "",
+  children,
+}: {
+  label?: ReactNode;
+  hint?: ReactNode;
+  error?: ReactNode;
+  htmlFor?: string;
+  required?: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className={`flex min-w-0 flex-col gap-1.5 ${className}`.trim()}>
+      {label && (
+        <label
+          htmlFor={htmlFor}
+          className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600"
+        >
+          <span>{label}</span>
+          {required && <span className="text-rose-500" aria-hidden="true">*</span>}
+        </label>
+      )}
+      {children}
+      {error ? (
+        <p className="m-0 text-[11px] leading-snug text-rose-600">{error}</p>
+      ) : hint ? (
+        <p className="m-0 text-[11px] leading-snug text-slate-400">{hint}</p>
+      ) : null}
+    </div>
+  );
+}
+
+export interface FormInputProps extends InputHTMLAttributes<HTMLInputElement> {
+  label?: ReactNode;
+  hint?: ReactNode;
+  error?: ReactNode;
+  leftIcon?: ReactNode;
+  rightElement?: ReactNode;
+  containerClassName?: string;
+  inputClassName?: string;
+}
+
+export function FormInput({
+  label,
+  hint,
+  error,
+  leftIcon,
+  rightElement,
+  containerClassName = "",
+  inputClassName = "",
+  id,
+  required,
+  disabled,
+  className = "",
+  ...props
+}: FormInputProps) {
+  const generatedId = useId();
+  const inputId = id || generatedId;
+
+  return (
+    <FormField
+      label={label}
+      hint={hint}
+      error={error}
+      htmlFor={inputId}
+      required={required}
+      className={containerClassName}
+    >
+      <div
+        className={`ui-control-no-ring flex h-10 w-full min-w-0 items-center gap-2 rounded-xl border ${
+          error ? "border-rose-300" : "border-slate-200"
+        } ${disabled ? "bg-slate-50 opacity-70" : "bg-white"} px-3 ${className}`.trim()}
+      >
+        {leftIcon && <span className="flex shrink-0 items-center text-slate-400" aria-hidden="true">{leftIcon}</span>}
+        <input
+          {...props}
+          id={inputId}
+          required={required}
+          disabled={disabled}
+          className={`ui-control-no-ring h-full w-full min-w-0 border-0 bg-transparent py-0 text-xs leading-normal text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-0 ${inputClassName}`.trim()}
+        />
+        {rightElement && <span className="flex shrink-0 items-center">{rightElement}</span>}
+      </div>
+    </FormField>
+  );
+}
+
+export interface FormSelectOption {
+  value: string;
+  label: string;
+  disabled?: boolean;
+}
+
+export interface FormSelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
+  label?: ReactNode;
+  hint?: ReactNode;
+  error?: ReactNode;
+  leftIcon?: ReactNode;
+  placeholder?: string;
+  options?: FormSelectOption[];
+  containerClassName?: string;
+  selectClassName?: string;
+}
+
+export function FormSelect({
+  label,
+  hint,
+  error,
+  leftIcon,
+  placeholder,
+  options,
+  containerClassName = "",
+  selectClassName = "",
+  id,
+  required,
+  disabled,
+  value,
+  children,
+  className = "",
+  ...props
+}: FormSelectProps) {
+  const generatedId = useId();
+  const selectId = id || generatedId;
+  const isPlaceholderSelected = (value === "" || value === undefined) && Boolean(placeholder);
+
+  return (
+    <FormField
+      label={label}
+      hint={hint}
+      error={error}
+      htmlFor={selectId}
+      required={required}
+      className={containerClassName}
+    >
+      <div
+        className={`ui-control-no-ring relative flex h-10 w-full min-w-0 items-center rounded-xl border ${
+          error ? "border-rose-300" : "border-slate-200"
+        } ${disabled ? "bg-slate-50 opacity-70" : "bg-white"} ${className}`.trim()}
+      >
+        {leftIcon && (
+          <span className="pointer-events-none flex shrink-0 items-center pl-3 text-slate-400" aria-hidden="true">
+            {leftIcon}
+          </span>
+        )}
+        <select
+          {...props}
+          id={selectId}
+          value={value}
+          required={required}
+          disabled={disabled}
+          className={`ui-control-no-ring h-full w-full min-w-0 cursor-pointer appearance-none border-0 bg-transparent py-0 ${
+            leftIcon ? "pl-2" : "pl-3"
+          } pr-9 text-xs leading-normal focus:outline-none focus:ring-0 ${
+            isPlaceholderSelected ? "text-slate-400" : "text-slate-800"
+          } ${selectClassName}`.trim()}
+        >
+          {placeholder && (
+            <option value="" disabled={required}>
+              {placeholder}
+            </option>
+          )}
+          {options
+            ? options.map((opt) => (
+                <option key={opt.value} value={opt.value} disabled={opt.disabled}>
+                  {opt.label}
+                </option>
+              ))
+            : children}
+        </select>
+        <ChevronDown
+          size={15}
+          className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
+          aria-hidden="true"
+        />
+      </div>
+    </FormField>
+  );
+}
+
+export function FormFileInput({
+  label,
+  hint,
+  error,
+  accept,
+  file,
+  placeholder = "Choose a file...",
+  required,
+  disabled,
+  onFileSelect,
+  containerClassName = "",
+}: {
+  label?: ReactNode;
+  hint?: ReactNode;
+  error?: ReactNode;
+  accept?: string;
+  file: File | null;
+  placeholder?: string;
+  required?: boolean;
+  disabled?: boolean;
+  onFileSelect: (file: File | null, input: HTMLInputElement) => void;
+  containerClassName?: string;
+}) {
+  const generatedId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  return (
+    <FormField
+      label={label}
+      hint={hint}
+      error={error}
+      htmlFor={generatedId}
+      required={required}
+      className={containerClassName}
+    >
+      <div
+        className={`ui-control-no-ring relative flex h-10 w-full min-w-0 items-center gap-2.5 rounded-xl border ${
+          error ? "border-rose-300" : "border-slate-200"
+        } ${disabled ? "bg-slate-50 opacity-70" : "bg-white hover:bg-slate-50/70"} px-3 transition-colors`.trim()}
+      >
+        <FileUp size={15} className="shrink-0 text-teal-700" aria-hidden="true" />
+        <span
+          className={`min-w-0 flex-1 truncate text-xs leading-normal ${
+            file ? "font-medium text-slate-800" : "text-slate-400"
+          }`}
+        >
+          {file ? `${file.name} (${(file.size / 1024 / 1024).toFixed(2)} MiB)` : placeholder}
+        </span>
+        <span className="shrink-0 rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700">
+          {file ? "Change" : "Browse"}
+        </span>
+        <input
+          ref={inputRef}
+          id={generatedId}
+          type="file"
+          accept={accept}
+          required={required && !file}
+          disabled={disabled}
+          onChange={(event) => {
+            const next = event.target.files?.[0] ?? null;
+            onFileSelect(next, event.target);
+          }}
+          className="ui-control-no-ring absolute inset-0 h-full w-full cursor-pointer opacity-0"
+        />
+      </div>
+    </FormField>
   );
 }
 

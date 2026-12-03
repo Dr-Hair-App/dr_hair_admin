@@ -5,7 +5,9 @@ import {
   AlertTriangle,
   CheckCircle2,
   Eye,
+  EyeOff,
   FolderPlus,
+  Globe,
   Heart,
   ImageIcon,
   LayoutGrid,
@@ -13,13 +15,14 @@ import {
   Pencil,
   Play,
   Plus,
+  RefreshCw,
   Star,
   Trash2,
   UploadCloud,
   Video,
   X,
 } from "lucide-react";
-import { Avatar, Modal, PageHeader, StatusPill, TableToolbar } from "../../shared/components/ui";
+import { Avatar, Button, FormInput, FormSelect, Modal, PageHeader, StatusPill, TableToolbar } from "../../shared/components/ui";
 import { FullSizeImageViewer, type ViewerImage } from "../../shared/components/full-size-image-viewer";
 import { prepareSmartImage } from "../../shared/lib/smart-image-upload";
 import { initialVideos } from "../lib/demo-data";
@@ -205,6 +208,8 @@ export function ContentManagement({
   const [videos, setVideos] = useState<VideoContentItem[]>(initialVideos);
   const [savingVideo, setSavingVideo] = useState(false);
   const [isDeletingItem, setIsDeletingItem] = useState(false);
+  const [updatingBannerStatusId, setUpdatingBannerStatusId] = useState<string | null>(null);
+  const [videoToPreview, setVideoToPreview] = useState<VideoContentItem | null>(null);
   const [videoLoadError, setVideoLoadError] = useState("");
   const [reviews, setReviews] = useState<ReviewContentItem[]>([]);
   const [banners, setBanners] = useState<BannerContentItem[]>([]);
@@ -592,9 +597,7 @@ export function ContentManagement({
     void (async () => {
       try {
         const prepared = await prepareSmartImage(file);
-        const selectedFile = prepared.variants.find((variant) => variant.format === "webp")?.file
-          || prepared.variants[0]?.file
-          || prepared.original;
+        const selectedFile = prepared.original;
         const previewUrl = URL.createObjectURL(selectedFile);
         if (formPreviewUrlRef.current) URL.revokeObjectURL(formPreviewUrlRef.current);
         formPreviewUrlRef.current = previewUrl;
@@ -1086,6 +1089,30 @@ export function ContentManagement({
     }
   };
 
+  const toggleBannerStatus = async (banner: BannerContentItem) => {
+    if (!canPublish || updatingBannerStatusId) return;
+    const nextApiStatus = banner.status === "Published" ? "draft" : "published";
+    setUpdatingBannerStatusId(banner.id);
+    try {
+      const response = await fetch(`/api/admin/content/${encodeURIComponent(banner.id)}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: nextApiStatus }),
+        cache: "no-store",
+      });
+      const result = await readContentApiResponse(response);
+      if (!response.ok || !result?.data) throw new Error(result.message || "Banner status could not be updated.");
+      const updated = mapSavedBanner(result.data as Record<string, unknown>);
+      setBanners((current) => current.map((item) => item.id === banner.id ? updated : item));
+      onAudit(nextApiStatus === "published" ? "published app banner" : "unpublished app banner", banner.title);
+      onToast(nextApiStatus === "published" ? "Banner published to the app." : "Banner moved back to drafts.");
+    } catch (error) {
+      onToast(error instanceof Error ? error.message : "Banner status could not be updated.");
+    } finally {
+      setUpdatingBannerStatusId(null);
+    }
+  };
+
   // Require an explicit confirmation before removing app content.
   const handleDeleteItem = (id: string) => {
     if (!canEdit) return;
@@ -1224,11 +1251,54 @@ export function ContentManagement({
       {managedContentError && <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-900" role="alert"><span>Saved {activeTab === "reviews" ? "patient stories" : "app content"} could not load: {managedContentError}</span><button type="button" className="button button-secondary button-small" onClick={() => void refreshManagedContent()} disabled={isRefreshingManagedContent}>Try again</button></div>}
       {managedContentLoading && activeTab !== "videos" && <div className="mb-4 rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-500" role="status">Loading saved {activeTab === "reviews" ? "patient stories" : "home banners"}…</div>}
 
-      {embedded && <div className="mb-4 flex flex-wrap justify-end gap-2">
-        {activeTab !== "videos" && <button className="button button-secondary button-small" onClick={() => void refreshManagedContent()} disabled={isRefreshingManagedContent || managedContentLoading}>↻ Refresh</button>}
-        {canEdit && <button className="button button-secondary button-small" onClick={() => setIsCategoryModalOpen(true)}><FolderPlus size={13} />Add category</button>}
-        {(canEdit || canUploadMedia) && <button className="button button-primary button-small" onClick={openCreateModal}><Plus size={13} />{activeTab === "videos" ? "Add YouTube video" : activeTab === "reviews" ? "Add patient story" : "Create banner"}</button>}
-      </div>}
+      {embedded && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs text-slate-500">
+            {activeTab === "banners" && (
+              <span className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600">
+                {banners.length} {banners.length === 1 ? "banner" : "banners"} · {banners.filter((b) => b.status === "Published").length} live
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {activeTab !== "videos" && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="small"
+                onClick={() => void refreshManagedContent()}
+                disabled={isRefreshingManagedContent || managedContentLoading}
+                isLoading={isRefreshingManagedContent}
+                icon={<RefreshCw size={13} />}
+              >
+                Refresh
+              </Button>
+            )}
+            {canEdit && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="small"
+                onClick={() => setIsCategoryModalOpen(true)}
+                icon={<FolderPlus size={13} />}
+              >
+                Add category
+              </Button>
+            )}
+            {(canEdit || canUploadMedia) && (
+              <Button
+                type="button"
+                variant="primary"
+                size="small"
+                onClick={openCreateModal}
+                icon={<Plus size={13} />}
+              >
+                {activeTab === "videos" ? "Add YouTube video" : activeTab === "reviews" ? "Add patient story" : "Create banner"}
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Top Content Type Switcher */}
       <div className={`flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3 mb-4 ${scope !== "all" ? "hidden" : ""}`}>
@@ -1341,31 +1411,35 @@ export function ContentManagement({
       <TableToolbar
         value={query}
         onChange={setQuery}
-        placeholder={`Search ${activeTab === "videos" ? "videos by title, caption, creator..." : activeTab === "reviews" ? "reviews by patient, treatment, keyword..." : "banners by title, route..."}`}
+        placeholder={`Search ${activeTab === "videos" ? "videos by title, caption, creator..." : activeTab === "reviews" ? "reviews by patient, treatment, keyword..." : "banners by title, CTA, or route..."}`}
         right={
-          <div className="content-filter-controls">
-            <select
-              className="period-select text-xs"
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <FormSelect
               aria-label="Filter content by status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-            >
-              <option>All status</option>
-              <option>Published</option>
-              <option>Draft</option>
-              <option>Review</option>
-            </select>
-            <button
-              className="filter-button"
+              containerClassName="w-full sm:w-36"
+              options={[
+                { value: "All status", label: "All status" },
+                { value: "Published", label: "Published" },
+                { value: "Draft", label: "Draft" },
+                { value: "Review", label: "Review" },
+              ]}
+            />
+            <Button
+              type="button"
+              variant="secondary"
+              size="small"
+              className="h-10 px-3"
+              icon={<X size={13} />}
               onClick={() => {
                 setQuery("");
                 setSelectedCategory("All");
                 setStatusFilter("All status");
               }}
             >
-              <X size={13} />
               Reset
-            </button>
+            </Button>
           </div>
         }
       />
@@ -1376,62 +1450,75 @@ export function ContentManagement({
         {/* ============================================================== */}
         {activeTab === "videos" && (
           viewMode === "grid" ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 mt-4">
+            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {filteredVideos.map((video) => (
                 <article
                   key={video.id}
-                  className="card p-0 min-w-0 overflow-hidden border border-slate-200 rounded-[22px] bg-white shadow-sm flex flex-col group hover:shadow-md transition-shadow"
+                  className="card group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-0 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md"
                 >
                   {/* Video Thumbnail with Play Overlay */}
-                  <button type="button" aria-label={`View ${video.title} thumbnail full size`} onClick={() => setImageToView({ src: video.thumbnail, alt: video.title, fileName: `${video.title}-thumbnail.jpg`, caption: "Video thumbnail" })} className="relative aspect-video w-full overflow-hidden bg-slate-900 text-left">
+                  <button
+                    type="button"
+                    aria-label={`Play ${video.title}`}
+                    onClick={() => setVideoToPreview(video)}
+                    className="relative aspect-video w-full overflow-hidden bg-slate-900 text-left"
+                  >
                     {video.thumbnail ? (
                       /* eslint-disable-next-line @next/next/no-img-element */
                       <img src={video.thumbnail} alt={video.title} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
                     ) : (
                       <div className="h-full w-full bg-slate-800" aria-hidden="true" />
                     )}
-                    <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
-                      <span className="w-10 h-10 rounded-full bg-white/90 text-teal-800 flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
-                        <Play size={16} className="fill-teal-800 ml-0.5" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950/65 via-slate-950/15 to-slate-950/25 transition-opacity group-hover:opacity-90" />
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      <span className="flex h-11 w-11 items-center justify-center rounded-full bg-white/95 text-[#1A365D] shadow-lg backdrop-blur-sm transition-transform duration-200 group-hover:scale-110">
+                        <Play size={17} className="ml-0.5 fill-[#1A365D]" />
                       </span>
                     </div>
-                    <span className="absolute bottom-2 right-2 bg-black/75 text-white text-[10px] font-bold px-1.5 py-0.5 rounded">
+                    <span className="absolute bottom-2.5 right-2.5 rounded-md bg-slate-950/80 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm">
                       {video.duration}
                     </span>
-                    <span className="absolute top-2 left-2 flex items-center gap-1.5">
+                    <span className="absolute left-2.5 top-2.5">
                       <StatusPill status={video.status} />
-                      {video.provider === "youtube" && (
-                        <span className="inline-flex items-center gap-1 rounded bg-rose-600 px-1.5 py-0.5 text-[9px] font-semibold text-white shadow-sm">
-                          <Play size={8} fill="currentColor" /> YouTube
-                        </span>
-                      )}
                     </span>
+                    {video.provider === "youtube" && (
+                      <span className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-rose-600/95 px-2 py-0.5 text-[9px] font-bold text-white shadow-sm">
+                        <Play size={8} fill="currentColor" /> YouTube
+                      </span>
+                    )}
                   </button>
 
                   {/* Content Details */}
-                  <div className="p-3.5 flex flex-col flex-1 justify-between gap-2">
+                  <div className="flex flex-1 flex-col justify-between gap-3 p-4">
                     <div>
-                      <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-500 mb-1">
-                        <span className="px-2 py-0.5 bg-teal-50 text-teal-700 rounded-full font-semibold border border-teal-100">
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
+                        <span className="rounded-full border border-teal-100 bg-teal-50 px-2.5 py-0.5 font-semibold text-teal-800">
                           {video.category}
                         </span>
-                        <span>{video.placement === "both" ? "Home + Reels" : video.placement === "home" ? "Home" : video.placement === "reels" ? "Reels" : video.creatorName}</span>
+                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+                          {video.placement === "both" ? "Home + Reels" : video.placement === "home" ? "Home" : video.placement === "reels" ? "Reels" : video.creatorName}
+                        </span>
                       </div>
-                      <h4 className="font-bold text-slate-800 text-xs line-clamp-2 m-0 group-hover:text-teal-700 transition-colors">
+                      <h4
+                        onClick={() => setVideoToPreview(video)}
+                        className="m-0 cursor-pointer line-clamp-2 text-[13px] font-bold leading-snug text-[#1A365D] transition-colors group-hover:text-teal-700"
+                      >
                         {video.title}
                       </h4>
-                      <p className="text-[11px] text-slate-500 line-clamp-2 mt-1 mb-0">{video.caption}</p>
+                      <p className="mb-0 mt-1.5 line-clamp-2 text-[11px] leading-relaxed text-slate-500">
+                        {video.caption || "Clinical hair care video"}
+                      </p>
                     </div>
 
                     {/* Actions & Metrics */}
-                    <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs text-slate-400">
-                      <div className="flex items-center gap-3 text-[11px]">
+                    <div className="flex items-center justify-between border-t border-slate-100 pt-2.5 text-xs text-slate-400">
+                      <div className="flex items-center gap-3 text-[11px] font-medium text-slate-500">
                         <span className="flex items-center gap-1">
-                          <Eye size={12} />
+                          <Eye size={12} className="text-slate-400" />
                           {video.views.toLocaleString()}
                         </span>
                         <span className="flex items-center gap-1">
-                          <Heart size={12} />
+                          <Heart size={12} className="text-slate-400" />
                           {video.likes.toLocaleString()}
                         </span>
                       </div>
@@ -1440,16 +1527,16 @@ export function ContentManagement({
                           type="button"
                           onClick={() => void toggleSavedVideoStatus(video)}
                           disabled={!canPublish}
-                          className="p-1.5 text-slate-500 hover:text-teal-700 rounded hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-teal-50 hover:text-teal-700 disabled:cursor-not-allowed disabled:opacity-40"
                           title={canPublish ? (video.status === "Published" ? "Move to drafts" : "Publish video") : "Publishing permission required"}
                         >
-                          <CheckCircle2 size={13} />
+                          <CheckCircle2 size={14} />
                         </button>
                         {canEdit && (
                           <button
                             type="button"
                             onClick={() => openEditModal(video)}
-                            className="p-1.5 text-slate-500 hover:text-teal-700 rounded hover:bg-slate-100"
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-teal-700"
                             title="Edit YouTube video"
                           >
                             <Pencil size={13} />
@@ -1459,7 +1546,7 @@ export function ContentManagement({
                           <button
                             type="button"
                             onClick={() => handleDeleteItem(video.id)}
-                            className="p-1.5 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50"
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
                             title="Permanently delete video from database"
                           >
                             <Trash2 size={13} />
@@ -1495,7 +1582,7 @@ export function ContentManagement({
                     <tr key={v.id}>
                       <td>
                         <div className="flex items-center gap-3">
-                          <button type="button" aria-label={`View ${v.title} thumbnail full size`} onClick={() => setImageToView({ src: v.thumbnail, alt: v.title, fileName: `${v.title}-thumbnail.jpg`, caption: "Video thumbnail" })} className="relative h-8 w-12 flex-shrink-0 overflow-hidden rounded bg-slate-900">
+                          <button type="button" aria-label={`Play ${v.title}`} onClick={() => setVideoToPreview(v)} className="relative h-8 w-12 flex-shrink-0 overflow-hidden rounded bg-slate-900">
                             {v.thumbnail ? (
                               /* eslint-disable-next-line @next/next/no-img-element */
                               <img src={v.thumbnail} alt={v.title} className="h-full w-full object-cover" />
@@ -1732,58 +1819,206 @@ export function ContentManagement({
         {/* 3. BANNERS TAB VIEW */}
         {/* ============================================================== */}
         {activeTab === "banners" && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
-            {filteredBanners.map((banner) => (
-              <article
-                key={banner.id}
-                className="card p-0 min-w-0 overflow-hidden border border-slate-200 rounded-[22px] bg-white shadow-sm flex flex-col group hover:shadow-md transition-shadow"
-              >
-                <div className="relative aspect-[21/9] w-full overflow-hidden bg-slate-900">
-                  <button type="button" aria-label={`View ${banner.title} image full size`} onClick={() => setImageToView({ src: banner.imageUrl, alt: banner.title, fileName: `${banner.title}-banner.jpg`, caption: "App banner" })} className="absolute inset-0 z-0">
-                    {banner.imageUrl ? (
-                      /* eslint-disable-next-line @next/next/no-img-element */
-                      <img src={banner.imageUrl} alt={banner.title} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
-                    ) : (
-                      <div className="h-full w-full bg-slate-800" aria-hidden="true" />
-                    )}
-                  </button>
-                  <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-end bg-gradient-to-t from-black/80 via-black/30 to-transparent p-4 text-white">
-                    <span className="self-start px-2 py-0.5 bg-teal-600 text-white text-[10px] font-bold rounded mb-1">
-                      {banner.category}
-                    </span>
-                    <h3 className="font-bold text-sm text-white m-0 drop-shadow">{banner.title}</h3>
-                    <p className="text-xs text-slate-200 line-clamp-1 mt-1 mb-0 drop-shadow">{banner.subtitle}</p>
-                  </div>
-                  <span className="pointer-events-none absolute right-2 top-2 z-20">
-                    <StatusPill status={banner.status} />
-                  </span>
-                </div>
+          <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {filteredBanners.map((banner) => {
+              const isHero = banner.placement !== "Home card";
+              const layers = normalizeBannerLayers(banner.layers, banner.placement ?? "Home hero");
+              const bg = banner.backgroundColor || (isHero ? "#fff7ed" : "#0f172a");
+              const titleText = banner.title || "Untitled banner";
+              const accent = banner.richTextTitle ? (banner.titleAccentText || "").trim() : "";
+              const accentIdx = accent ? titleText.indexOf(accent) : -1;
+              const align = banner.contentAlignment || "left";
+              const alignItems = align === "center" ? "center" : align === "right" ? "flex-end" : "flex-start";
+              const isUpdatingStatus = updatingBannerStatusId === banner.id;
 
-                <div className="p-3 bg-white flex items-center justify-between text-xs text-slate-500">
-                  <span className="min-w-0 flex-1 font-medium text-slate-700">CTA: “{banner.ctaText}” ({banner.targetRoute}) · {banner.placement ?? "Home hero"}{banner.featuredOfferCode ? ` · ${banner.featuredOfferCode}` : ""}{banner.startsAt || banner.endsAt ? ` · ${banner.startsAt || "Now"}–${banner.endsAt || "No end date"}` : ""}</span>
-                  <div className="flex items-center gap-1">
+              return (
+                <article
+                  key={banner.id}
+                  className="card group flex min-w-0 flex-col overflow-hidden rounded-[20px] border border-slate-200 bg-white p-0 shadow-sm transition-shadow hover:shadow-md"
+                >
+                  {/* True-to-app miniature banner preview */}
+                  <div
+                    className="relative w-full overflow-hidden border-b border-slate-100"
+                    style={{
+                      aspectRatio: isHero ? "16 / 9" : "21 / 9",
+                      background: `linear-gradient(135deg, ${bg} 0%, color-mix(in srgb, ${bg}, #ffffff 15%) 100%)`,
+                    }}
+                  >
                     <button
-                      onClick={() => openEditModal(banner)}
-                      disabled={!canEdit || (!canPublish && banner.status === "Published")}
-                      className="p-1.5 text-slate-500 hover:text-teal-700 rounded hover:bg-slate-100"
-                      title="Edit banner"
-                    >
-                      <Pencil size={13} />
-                    </button>
-                    <button
-                      onClick={() => handleDeleteItem(banner.id)}
-                      disabled={!canEdit || (!canPublish && banner.status === "Published")}
-                      className="p-1.5 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50"
-                      title="Delete banner"
-                    >
-                      <Trash2 size={13} />
-                    </button>
+                      type="button"
+                      aria-label={`View ${banner.title} image full size`}
+                      onClick={() => banner.imageUrl && setImageToView({ src: banner.imageUrl, alt: banner.title, fileName: `${banner.title}-banner.jpg`, caption: "App banner" })}
+                      className="absolute inset-0 z-0"
+                    />
+                    {layers.image.visible && (banner.imageUrl || isHero) && (
+                      <div
+                        className="pointer-events-none absolute overflow-hidden"
+                        style={{
+                          left: `${layers.image.x}%`,
+                          top: `${layers.image.y}%`,
+                          width: `${layers.image.width}%`,
+                          height: `${layers.image.height}%`,
+                          zIndex: layers.image.z,
+                        }}
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={banner.imageUrl || "/images/hair_bennar.png"}
+                          alt={banner.title}
+                          className="h-full w-full transition-transform duration-300 group-hover:scale-[1.03]"
+                          style={{ objectFit: layers.image.fit || (isHero ? "contain" : "cover") }}
+                        />
+                      </div>
+                    )}
+                    {!isHero && (
+                      <div className="pointer-events-none absolute inset-0 z-[1] bg-gradient-to-t from-slate-950/60 via-transparent to-transparent" />
+                    )}
+                    {layers.badge.visible && (
+                      <div
+                        className="pointer-events-none absolute flex flex-col justify-center"
+                        style={{
+                          left: `${layers.badge.x}%`,
+                          top: `${layers.badge.y}%`,
+                          width: `${layers.badge.width}%`,
+                          height: `${layers.badge.height}%`,
+                          zIndex: layers.badge.z,
+                          alignItems,
+                        }}
+                      >
+                        <span className="max-w-full truncate rounded-full border border-slate-900/10 bg-white/90 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-teal-800">
+                          {banner.category || (isHero ? "Personal Care" : "Featured")}
+                        </span>
+                      </div>
+                    )}
+                    {layers.title.visible && (
+                      <div
+                        className="pointer-events-none absolute flex flex-col justify-start overflow-hidden"
+                        style={{
+                          left: `${layers.title.x}%`,
+                          top: `${layers.title.y}%`,
+                          width: `${layers.title.width}%`,
+                          height: `${layers.title.height}%`,
+                          zIndex: layers.title.z,
+                          alignItems,
+                          textAlign: align,
+                        }}
+                      >
+                        <h3
+                          className="m-0 line-clamp-3 text-sm font-extrabold leading-tight tracking-tight sm:text-base"
+                          style={{ color: banner.titleColor || (isHero ? "#19375e" : "#ffffff") }}
+                        >
+                          {accentIdx < 0 ? (
+                            titleText
+                          ) : (
+                            <>
+                              {titleText.slice(0, accentIdx)}
+                              <span style={{ color: banner.titleAccentColor || "#0b8980" }}>{accent}</span>
+                              {titleText.slice(accentIdx + accent.length)}
+                            </>
+                          )}
+                        </h3>
+                      </div>
+                    )}
+                    {layers.subtitle.visible && banner.subtitle && (
+                      <div
+                        className="pointer-events-none absolute flex flex-col justify-start overflow-hidden"
+                        style={{
+                          left: `${layers.subtitle.x}%`,
+                          top: `${layers.subtitle.y}%`,
+                          width: `${layers.subtitle.width}%`,
+                          height: `${layers.subtitle.height}%`,
+                          zIndex: layers.subtitle.z,
+                          alignItems,
+                          textAlign: align,
+                        }}
+                      >
+                        <p className={`m-0 line-clamp-2 text-[11px] leading-snug ${isHero ? "text-slate-600" : "text-slate-100"}`}>
+                          {banner.subtitle}
+                        </p>
+                      </div>
+                    )}
+                    {layers.cta.visible && (
+                      <div
+                        className="pointer-events-none absolute flex items-center"
+                        style={{
+                          left: `${layers.cta.x}%`,
+                          top: `${layers.cta.y}%`,
+                          width: `${layers.cta.width}%`,
+                          height: `${layers.cta.height}%`,
+                          zIndex: layers.cta.z,
+                        }}
+                      >
+                        <span className="inline-flex max-w-full items-center gap-1 truncate rounded-full bg-[#1a365d] px-3 py-1 text-[10px] font-bold text-white shadow-sm">
+                          {banner.ctaText || "Free Hair Test"} <span aria-hidden="true">→</span>
+                        </span>
+                      </div>
+                    )}
+                    <div className="pointer-events-none absolute right-2.5 top-2.5 z-20 flex items-center gap-1.5">
+                      <span className="rounded-full border border-slate-200/80 bg-white/95 px-2.5 py-0.5 text-[10px] font-semibold text-slate-700 shadow-sm">
+                        {banner.placement ?? "Home hero"}
+                      </span>
+                      <StatusPill status={banner.status} />
+                    </div>
                   </div>
-                </div>
-              </article>
-            ))}
+
+                  {/* Card details & actions */}
+                  <div className="flex flex-col gap-3 bg-white p-3.5 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-slate-800">
+                        <span className="truncate">{banner.title}</span>
+                        {typeof banner.sortOrder === "number" && (
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">
+                            Order #{banner.sortOrder}
+                          </span>
+                        )}
+                      </div>
+                      <p className="m-0 truncate text-[11px] text-slate-500">
+                        CTA: “{banner.ctaText || "Free Hair Test"}” → {banner.targetRoute}
+                        {banner.featuredOfferCode ? ` · Offer: ${banner.featuredOfferCode}` : ""}
+                        {banner.startsAt || banner.endsAt ? ` · ${banner.startsAt || "Now"}–${banner.endsAt || "No end"}` : ""}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                      {canPublish && (
+                        <Button
+                          type="button"
+                          variant={banner.status === "Published" ? "secondary" : "teal"}
+                          size="small"
+                          isLoading={isUpdatingStatus}
+                          disabled={isUpdatingStatus}
+                          icon={banner.status === "Published" ? <EyeOff size={12} /> : <Globe size={12} />}
+                          onClick={() => void toggleBannerStatus(banner)}
+                        >
+                          {banner.status === "Published" ? "Unpublish" : "Publish"}
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="small"
+                        disabled={!canEdit || (!canPublish && banner.status === "Published")}
+                        icon={<Pencil size={12} />}
+                        onClick={() => openEditModal(banner)}
+                      >
+                        Edit
+                      </Button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteItem(banner.id)}
+                        disabled={!canEdit || (!canPublish && banner.status === "Published")}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-400 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40"
+                        title="Delete banner"
+                        aria-label={`Delete ${banner.title}`}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
             {filteredBanners.length === 0 && (
-              <div className="col-span-full py-12 text-center text-slate-400 text-xs">
+              <div className="col-span-full py-12 text-center text-xs text-slate-400">
                 No banners match the selected filters.
               </div>
             )}
@@ -1861,71 +2096,60 @@ export function ContentManagement({
           <div className={activeTab === "banners" ? "banner-builder-layout" : "space-y-3.5 text-xs"}>
             <div className={activeTab === "banners" ? "banner-builder-fields" : "space-y-3.5 text-xs"}>
               {/* Title / Name */}
-              <div>
-                <label htmlFor="content-title" className="block text-slate-600 font-medium mb-1">
-                  {activeTab === "videos" ? "Video Title" : activeTab === "reviews" ? "Patient Full Name" : "Banner Heading"}
-                </label>
-                <input
-                  id="content-title"
-                  type="text"
-                  aria-invalid={Boolean(formErrors.title)}
-                  aria-describedby={formErrors.title ? "content-title-error" : undefined}
-                  className="w-full border border-slate-300 rounded-lg p-2 text-xs"
-                  placeholder={
-                    activeTab === "videos"
-                      ? "e.g. How to Regrow Hair Along the Temples"
-                      : activeTab === "reviews"
-                        ? "e.g. Yashveer Soni"
-                        : "e.g. Personalized Doctor-Led Regrowth"
-                  }
-                  value={formTitle}
-                  onChange={(e) => { setFormTitle(e.target.value); clearFormError("title"); }}
-                />
-                {formErrors.title && <p id="content-title-error" className="mt-1 text-[11px] text-rose-700" role="alert">{formErrors.title}</p>}
-              </div>
+              <FormInput
+                id="content-title"
+                type="text"
+                label={activeTab === "videos" ? "Video Title" : activeTab === "reviews" ? "Patient Full Name" : "Banner Heading"}
+                aria-invalid={Boolean(formErrors.title)}
+                aria-describedby={formErrors.title ? "content-title-error" : undefined}
+                error={formErrors.title}
+                placeholder={
+                  activeTab === "videos"
+                    ? "e.g. How to Regrow Hair Along the Temples"
+                    : activeTab === "reviews"
+                      ? "e.g. Yashveer Soni"
+                      : "e.g. Personalized Doctor-Led Regrowth"
+                }
+                value={formTitle}
+                onChange={(e) => { setFormTitle(e.target.value); clearFormError("title"); }}
+              />
 
               {/* Category and Status */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <div className="mb-1 flex items-center justify-between">
-                    <label htmlFor="content-category" className="block text-slate-600 font-medium">Category</label>
-                    <button
-                      type="button"
-                      onClick={() => setIsCategoryModalOpen(true)}
-                      className="text-[10px] text-teal-700 hover:underline font-semibold"
-                    >
-                      + New
-                    </button>
-                  </div>
-                  <select
-                    id="content-category"
-                    className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white"
-                    value={formCategory}
-                    onChange={(e) => setFormCategory(e.target.value)}
-                  >
-                    <option value="">No category selected</option>
-                    {categoryOptions.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {cat}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <FormSelect
+                  id="content-category"
+                  label={
+                    <span className="flex w-full items-center justify-between gap-2">
+                      <span>Category</span>
+                      <button
+                        type="button"
+                        onClick={() => setIsCategoryModalOpen(true)}
+                        className="text-[10px] font-semibold text-teal-700 hover:underline"
+                      >
+                        + New
+                      </button>
+                    </span>
+                  }
+                  value={formCategory}
+                  onChange={(e) => setFormCategory(e.target.value)}
+                  placeholder="No category selected"
+                  options={categoryOptions.map((cat) => ({ value: cat, label: cat }))}
+                />
 
-                <div>
-                  <label htmlFor="content-publishing-status" className="block text-slate-600 font-medium mb-1">Publishing Status</label>
-                  <select
-                    id="content-publishing-status"
-                    className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white"
-                    value={formStatus}
-                    onChange={(e) => setFormStatus(e.target.value as Status)}
-                  >
-                    <option value="Published" disabled={!canPublish}>Published{!canPublish ? " · Doctor only" : ""}</option>
-                    <option value="Draft">Draft</option>
-                    {activeTab !== "videos" && <option value="Review">In Review</option>}
-                    {activeTab !== "videos" && <option value="Inactive">Inactive</option>}
-                  </select>
-                </div>
+                <FormSelect
+                  id="content-publishing-status"
+                  label="Publishing Status"
+                  value={formStatus}
+                  onChange={(e) => setFormStatus(e.target.value as Status)}
+                  options={[
+                    { value: "Published", label: `Published${!canPublish ? " · Doctor only" : ""}`, disabled: !canPublish },
+                    { value: "Draft", label: "Draft" },
+                    ...(activeTab !== "videos" ? [
+                      { value: "Review", label: "In Review" },
+                      { value: "Inactive", label: "Inactive" },
+                    ] : []),
+                  ]}
+                />
               </div>
 
               {activeTab === "videos" && (
@@ -2133,38 +2357,35 @@ export function ContentManagement({
               )}
 
               {activeTab === "banners" && (
-                <div className="space-y-2">
-                  <div>
-                    <label htmlFor="banner-subtitle" className="block text-slate-600 font-medium mb-1">Subtitle / Supporting Copy</label>
-                    <input
-                      id="banner-subtitle"
+                <div className="space-y-3">
+                  <FormInput
+                    id="banner-subtitle"
+                    type="text"
+                    label="Subtitle / Supporting Copy"
+                    placeholder="e.g. Complete your free 3-minute hair test with scalp analysis"
+                    value={formSecondaryText}
+                    onChange={(e) => setFormSecondaryText(e.target.value)}
+                  />
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <FormInput
+                      id="banner-cta-text"
                       type="text"
-                      className="w-full border border-slate-300 rounded-lg p-2 text-xs"
-                      placeholder="e.g. Complete your free 3-minute hair test with scalp analysis"
-                      value={formSecondaryText}
-                      onChange={(e) => setFormSecondaryText(e.target.value)}
+                      label="CTA Button Text"
+                      placeholder="e.g. Start Hair Test"
+                      value={formDetailTag}
+                      onChange={(e) => setFormDetailTag(e.target.value)}
                     />
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label htmlFor="banner-cta-text" className="block text-slate-600 font-medium mb-1">CTA Button Text</label>
-                      <input
-                        id="banner-cta-text"
-                        type="text"
-                        className="w-full border border-slate-300 rounded-lg p-2 text-xs"
-                        placeholder="e.g. Start Hair Test"
-                        value={formDetailTag}
-                        onChange={(e) => setFormDetailTag(e.target.value)}
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="banner-target-route" className="block text-slate-600 font-medium mb-1">CTA destination</label>
-                      <select id="banner-target-route" aria-invalid={Boolean(formErrors.route)} aria-describedby={formErrors.route ? "banner-route-error" : undefined} className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white" value={formTargetRoute} onChange={(e) => { setFormTargetRoute(e.target.value); clearFormError("route"); }}>
-                        {bannerRoutes.map((route) => <option key={route.path} value={route.path}>{route.label} · {route.path}</option>)}
-                      </select>
-                      {bannerProductLoadError && <p className="mt-1 text-[11px] text-amber-700">Product links are unavailable right now. You can still link to the shop or assessment.</p>}
-                      {formErrors.route && <p id="banner-route-error" className="mt-1 text-[11px] text-rose-700" role="alert">{formErrors.route}</p>}
-                    </div>
+                    <FormSelect
+                      id="banner-target-route"
+                      label="CTA destination"
+                      aria-invalid={Boolean(formErrors.route)}
+                      aria-describedby={formErrors.route ? "banner-route-error" : undefined}
+                      error={formErrors.route}
+                      hint={bannerProductLoadError ? "Product links are unavailable right now. You can still link to the shop or assessment." : undefined}
+                      value={formTargetRoute}
+                      onChange={(e) => { setFormTargetRoute(e.target.value); clearFormError("route"); }}
+                      options={bannerRoutes.map((route) => ({ value: route.path, label: `${route.label} · ${route.path}` }))}
+                    />
                   </div>
                   <div className="space-y-2">
                     <p className="mb-1 block text-slate-600 font-medium">Banner layout</p>
@@ -2296,6 +2517,71 @@ export function ContentManagement({
           </div>
         </Modal>
       )}
+      {videoToPreview && (() => {
+        const ytId = extractYouTubeId(videoToPreview.videoUrl);
+        return (
+          <Modal
+            title={videoToPreview.title}
+            description={`${videoToPreview.category} · ${videoToPreview.placement === "both" ? "Home + Reels" : videoToPreview.placement === "home" ? "Home screen" : "Reels"} · ${videoToPreview.duration}`}
+            className="max-w-3xl"
+            hideFooter
+            onClose={() => setVideoToPreview(null)}
+            onSubmit={() => setVideoToPreview(null)}
+          >
+            <div className="space-y-3">
+              <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-slate-950">
+                {ytId ? (
+                  <iframe
+                    src={`https://www.youtube.com/embed/${encodeURIComponent(ytId)}?autoplay=1&rel=0`}
+                    title={videoToPreview.title}
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                    className="h-full w-full border-0"
+                  />
+                ) : videoToPreview.videoUrl ? (
+                  <video
+                    src={videoToPreview.videoUrl}
+                    poster={videoToPreview.thumbnail || undefined}
+                    controls
+                    autoPlay
+                    className="h-full w-full object-contain"
+                  />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center text-xs text-slate-400">
+                    Video source unavailable
+                  </div>
+                )}
+              </div>
+              {videoToPreview.caption && (
+                <p className="m-0 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-600">
+                  {videoToPreview.caption}
+                </p>
+              )}
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                <div className="flex items-center gap-2">
+                  <StatusPill status={videoToPreview.status} />
+                  <span>{videoToPreview.views.toLocaleString()} views · {videoToPreview.likes.toLocaleString()} likes</span>
+                </div>
+                {canEdit && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="small"
+                    icon={<Pencil size={12} />}
+                    onClick={() => {
+                      const target = videoToPreview;
+                      setVideoToPreview(null);
+                      openEditModal(target);
+                    }}
+                  >
+                    Edit video
+                  </Button>
+                )}
+              </div>
+            </div>
+          </Modal>
+        );
+      })()}
       <FullSizeImageViewer image={imageToView} onClose={() => setImageToView(null)} />
     </div>
   );

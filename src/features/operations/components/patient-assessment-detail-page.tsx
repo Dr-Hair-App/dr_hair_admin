@@ -332,6 +332,7 @@ export function PatientAssessmentDetailPage({
   const [saving, setSaving] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [selectedPhoto, setSelectedPhoto] = useState<ViewerImage | null>(null);
+  const [selectedPhotoIndex, setSelectedPhotoIndex] = useState<number>(0);
   const [activeCategory, setActiveCategory] = useState<"all" | "hair_loss" | "scalp" | "medical" | "lifestyle">("all");
 
   // 1. Clinical Audit Notes state
@@ -2207,14 +2208,15 @@ export function PatientAssessmentDetailPage({
                     >
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
+                          setSelectedPhotoIndex(index);
                           setSelectedPhoto({
                             src: photo.url || "",
                             alt: `${pName} - ${angleLabel}`,
                             fileName: photo.file_name || `scalp-photo-${index + 1}.jpg`,
                             caption: `${angleLabel} · ${referenceNo}`,
-                          })
-                        }
+                          });
+                        }}
                         className="block w-full cursor-zoom-in text-left focus:outline-hidden"
                       >
                         <div className="relative aspect-4/3 w-full overflow-hidden bg-slate-100">
@@ -2847,6 +2849,19 @@ export function PatientAssessmentDetailPage({
       {selectedPhoto && (
         <FullSizeImageViewer
           image={selectedPhoto}
+          images={scalpPhotos
+            .filter((p) => Boolean(p.url))
+            .map((p, idx) => {
+              const angle = p.angle || `Angle ${idx + 1}`;
+              return {
+                src: p.url || "",
+                alt: `${pName} - ${angle}`,
+                fileName: p.file_name || `scalp-photo-${idx + 1}.jpg`,
+                caption: `${angle} · ${referenceNo}`,
+              };
+            })}
+          currentIndex={selectedPhotoIndex}
+          onIndexChange={setSelectedPhotoIndex}
           onClose={() => setSelectedPhoto(null)}
         />
       )}

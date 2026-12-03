@@ -1,15 +1,26 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import { chromium } from "playwright";
 
 const BASE_URL = process.env.ADMIN_TEST_BASE_URL || "http://localhost:3001";
-const CHROME_PATH = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+const chromeCandidates = process.platform === "win32"
+  ? [
+      process.env.PLAYWRIGHT_CHROME_PATH,
+      process.env.ProgramFiles && path.join(process.env.ProgramFiles, "Google/Chrome/Application/chrome.exe"),
+      process.env["ProgramFiles(x86)"] && path.join(process.env["ProgramFiles(x86)"], "Google/Chrome/Application/chrome.exe"),
+    ]
+  : process.platform === "darwin"
+    ? [process.env.PLAYWRIGHT_CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]
+    : [process.env.PLAYWRIGHT_CHROME_PATH];
+const CHROME_PATH = chromeCandidates.find((candidate) => candidate && fs.existsSync(candidate));
 let browser;
 
 before(async (context) => {
   try {
     browser = await chromium.launch({
-      executablePath: CHROME_PATH,
+      ...(CHROME_PATH ? { executablePath: CHROME_PATH } : {}),
       headless: true,
       args: ["--no-sandbox", "--disable-setuid-sandbox"],
     });

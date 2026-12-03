@@ -1,7 +1,4 @@
 const MAX_BYTES = 25 * 1024 * 1024;
-const MAX_IMAGE_EDGE = 2560;
-const WEBP_QUALITY = 0.88;
-const MIN_SAVINGS_RATIO = 0.05;
 
 const MIME_BY_EXTENSION: Record<string, string> = {
   jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp",
@@ -35,63 +32,11 @@ export async function validateSmartImage(file: File): Promise<void> {
 
 export async function prepareSmartImage(file: File): Promise<SmartImagePreparation> {
   await validateSmartImage(file);
-  const optimized = await createWebpUploadVariant(file);
   return {
     original: file,
-    variants: optimized ? [optimized] : [],
+    variants: [],
     processingStatus: "backend_processing_pending",
   };
-}
-
-/**
- * Shared best-effort browser optimization for product and content uploads.
- * Unsupported decoders, animated GIFs, and browsers without canvas encoding
- * keep the validated source file. The backend remains the final optimizer.
- */
-async function createWebpUploadVariant(file: File): Promise<SmartImageVariant | null> {
-  const mime = (file.type || MIME_BY_EXTENSION[file.name.split(".").pop()?.toLowerCase() || ""] || "").toLowerCase();
-  // Canvas would flatten animation. Keep GIFs intact and let the backend handle
-  // formats this browser cannot decode (notably some HEIC/AVIF files).
-  if (mime === "image/gif" || typeof createImageBitmap !== "function") return null;
-
-  let bitmap: ImageBitmap | undefined;
-  try {
-    bitmap = await createImageBitmap(file);
-    if (!bitmap.width || !bitmap.height) return null;
-    const scale = Math.min(1, MAX_IMAGE_EDGE / Math.max(bitmap.width, bitmap.height));
-    const width = Math.max(1, Math.round(bitmap.width * scale));
-    const height = Math.max(1, Math.round(bitmap.height * scale));
-    let blob: Blob | null;
-    if (typeof OffscreenCanvas !== "undefined") {
-      const canvas = new OffscreenCanvas(width, height);
-      const context = canvas.getContext("2d");
-      if (!context) return null;
-      context.drawImage(bitmap, 0, 0, width, height);
-      blob = await canvas.convertToBlob({ type: "image/webp", quality: WEBP_QUALITY });
-    } else {
-      const canvas = Object.assign(document.createElement("canvas"), { width, height });
-      const context = canvas.getContext("2d");
-      if (!context) return null;
-      context.drawImage(bitmap, 0, 0, width, height);
-      blob = await canvasToBlob(canvas, "image/webp", WEBP_QUALITY);
-    }
-    if (!blob || blob.type !== "image/webp" || blob.size >= file.size * (1 - MIN_SAVINGS_RATIO)) return null;
-
-    const baseName = file.name.replace(/\.[^.]+$/, "") || "image";
-    return {
-      file: new File([blob], `${baseName}.webp`, { type: "image/webp", lastModified: file.lastModified }),
-      format: "webp",
-    };
-  } catch {
-    // Keep uploads available when an image codec/canvas encoder is unavailable.
-    return null;
-  } finally {
-    bitmap?.close();
-  }
-}
-
-function canvasToBlob(canvas: HTMLCanvasElement, type: string, quality: number): Promise<Blob | null> {
-  return new Promise((resolve) => canvas.toBlob(resolve, type, quality));
 }
 
 function switchMime(
