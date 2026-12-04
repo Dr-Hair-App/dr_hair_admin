@@ -1151,7 +1151,9 @@ function ProductEditor({
           ? { ...media, processingStatus: prepared.processingStatus }
           : media),
       }));
-      onToast(`${file.name} is ready. It will upload when you save the product.`);
+      onToast(prepared.processingStatus === "webp_ready"
+        ? `${file.name} is ready as WebP and will upload when you save the product.`
+        : `${file.name} is ready and will be converted to WebP when you save the product.`);
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : `Could not prepare ${file.name}.`;
       setUploadMeta((prev) => ({
@@ -2503,7 +2505,7 @@ function ProductEditor({
                     Cloudflare R2 High-Speed Storage
                   </span>
                 </h3>
-                <p>Choose JPG, PNG, WebP, GIF, AVIF, HEIC, or HEIF images up to 25 MB. Changes upload together when you save; removing a saved photo takes effect on save.</p>
+                <p>Choose JPG, PNG, WebP, GIF, AVIF, HEIC, HEIF, or BMP images up to 25 MB. Changes upload together when you save; removing a saved photo takes effect on save.</p>
               </div>
               <span className="product-section-number">03</span>
             </div>

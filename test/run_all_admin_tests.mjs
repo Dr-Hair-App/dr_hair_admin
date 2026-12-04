@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const testFiles = [
+  'test/smart_image_upload.test.mjs',
   'test/api_cache.test.mjs',
   'test/admin_request_optimization.test.mjs',
   'test/admin_auth_workflow.test.mjs',

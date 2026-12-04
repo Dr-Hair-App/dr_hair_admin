@@ -7,6 +7,7 @@ import { Button, FormFileInput, FormInput, FormSelect, Modal, PageHeader, Status
 import type { AdminPermissionId, PatientRecord } from "../../shared/types";
 import type { HairTestRecord, HairTestStatus } from "../types";
 import { cachedFetch, TTL_PROFILES } from "../../shared/lib/api-cache";
+import { prepareMediaUploadFile } from "../../shared/lib/smart-image-upload";
 
 function formatFileSize(bytes?: number): string | null {
   if (!bytes || !Number.isFinite(bytes) || bytes <= 0) return null;
@@ -224,8 +225,9 @@ export function HairTestsPage({
 
     setUploading(true);
     try {
+      const uploadFile = await prepareMediaUploadFile(file);
       const formData = new FormData();
-      formData.append("file", file);
+      formData.append("file", uploadFile, uploadFile.name);
       formData.append("title", testName.trim());
       if (shareOnUpload) {
         formData.append("visibility", "Shared");
@@ -246,9 +248,9 @@ export function HairTestsPage({
           patientName: patient.name,
           testName: String(r.title || testName.trim()),
           testDate,
-          fileName: String(r.file_name || file.name),
-          fileType: String(r.mime_type || file.type || "application/pdf"),
-          fileSize: Number(r.bytes) || file.size,
+          fileName: String(r.file_name || uploadFile.name),
+          fileType: String(r.mime_type || uploadFile.type || "application/pdf"),
+          fileSize: Number(r.bytes) || uploadFile.size,
           status: r.visibility === "Shared" ? "Shared" : "Private",
           createdAt: new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date()),
           uploadedBy: actor,
@@ -261,8 +263,8 @@ export function HairTestsPage({
         event.currentTarget.reset();
         onAudit("uploaded patient report", `${patient.id} · ${newRecord.testName}`);
         const storedBytes = Number(r.stored_bytes);
-        const saved = r.compressed === true && storedBytes > 0 && storedBytes < file.size
-          ? ` Lossless storage saved ${Math.round((1 - storedBytes / file.size) * 100)}%.`
+        const saved = r.compressed === true && storedBytes > 0 && storedBytes < uploadFile.size
+          ? ` Lossless storage saved ${Math.round((1 - storedBytes / uploadFile.size) * 100)}%.`
           : "";
         const delivery = (r.notification_delivery && typeof r.notification_delivery === "object"
           ? r.notification_delivery
@@ -410,7 +412,7 @@ export function HairTestsPage({
               label="Result file"
               required
               file={file}
-              accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/heic,image/heif,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt"
+              accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt"
               placeholder="Choose PDF, document, or image..."
               hint="Private by default. Small reports are losslessly compressed when beneficial."
               onFileSelect={(next, input) => {

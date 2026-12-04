@@ -610,7 +610,9 @@ export function ContentManagement({
         });
         setFormMediaUrl(previewUrl);
         clearFormError("media");
-        onToast(prepared.variants.length ? "Optimized image is ready and will upload when you save." : "Image is ready and will upload when you save.");
+        onToast(prepared.processingStatus === "webp_ready"
+          ? "Lossless WebP image is ready and will upload when you save."
+          : "Image is ready; it will be converted to WebP before storage when you save.");
       } catch (error) {
         onToast(error instanceof Error ? error.message : "Image preparation failed.");
       } finally {
@@ -2246,7 +2248,7 @@ export function ContentManagement({
                   <input
                     type="file"
                     id="media-upload-input"
-                    accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif,image/gif"
+                    accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif,image/gif,image/bmp"
                     onChange={handleFileUpload}
                     className="sr-only"
                     disabled={!canUploadMedia || isUploadingFormMedia}
@@ -2270,7 +2272,7 @@ export function ContentManagement({
                   >
                     <UploadCloud size={20} className="text-teal-600" />
                     <span className="text-xs font-semibold text-slate-700">{isUploadingFormMedia ? "Preparing image…" : canUploadMedia ? "Select image to save with content" : "App media upload permission required"}</span>
-                    <span className="text-[10px] text-slate-400">JPG, PNG, WebP, AVIF, HEIC, HEIF or GIF · 25 MiB max. Drag layers in the live preview to position them.</span>
+                    <span className="text-[10px] text-slate-400">JPG, PNG, WebP, AVIF, HEIC, HEIF, GIF or BMP · 25 MiB max. Drag layers in the live preview to position them.</span>
                   </label>
                 </div>
                 {formErrors.media && <p id="content-media-error" className="text-[11px] text-rose-700" role="alert">{formErrors.media}</p>}

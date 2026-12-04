@@ -50,7 +50,9 @@ if (typeof globalThis !== "undefined" && !fetchIntercepted) {
     }
 
     if (
+      process.env.NODE_ENV === "production" &&
       !isLocalBackend &&
+      !urlString.includes("dr-hair-backend-testing") &&
       (urlString.includes("dr-hair-backend") ||
         urlString.includes("api.drhairindia.com") ||
         urlString.includes("/api/v1/"))
@@ -69,9 +71,12 @@ if (typeof globalThis !== "undefined" && !fetchIntercepted) {
 }
 
 export function backendUrl(path: string) {
+  const defaultOrigin =
+    process.env.NODE_ENV === "production"
+      ? "https://api.drhairindia.com"
+      : "https://dr-hair-backend-testing.drhair-app.workers.dev";
   const configuredOrigin =
-    process.env.DRHAIR_BACKEND_URL?.trim() ||
-    "https://api.drhairindia.com";
+    process.env.DRHAIR_BACKEND_URL?.trim() || defaultOrigin;
   const origin = configuredOrigin.replace(/\/+$/, "");
   return `${origin}${path}`;
 }
