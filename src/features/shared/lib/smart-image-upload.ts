@@ -1,5 +1,4 @@
 const MAX_BYTES = 25 * 1024 * 1024;
-const BACKEND_CONVERSION_LIMIT_BYTES = 20 * 1024 * 1024;
 const MAX_IMAGE_PIXELS = 40_000_000;
 
 const MIME_BY_EXTENSION: Record<string, string> = {
@@ -14,23 +13,18 @@ const MIME_BY_EXTENSION: Record<string, string> = {
   bmp: "image/bmp",
 };
 
-const BACKEND_CONVERTIBLE_MIMES = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/gif",
-  "image/webp",
-]);
-
 export type SmartImageVariant = { file: File; format: "webp" | "avif" };
 export type SmartImagePreparation = {
   original: File;
   variants: SmartImageVariant[];
-  processingStatus: "backend_processing_pending" | "webp_ready";
+  processingStatus: "webp_ready";
 };
 
 export type SmartImagePreparationOptions = {
   convertToWebp?: (file: File) => Promise<File>;
 };
+
+export type SmartImageBatchResult = PromiseSettledResult<SmartImagePreparation>;
 
 function extensionOf(file: File): string {
   return file.name.split(".").pop()?.toLowerCase() || "";
@@ -134,16 +128,11 @@ export async function prepareSmartImage(
 ): Promise<SmartImagePreparation> {
   await validateSmartImage(file);
   const mime = mimeOf(file);
-  const needsClientConversion = mime !== "image/webp" && (
-    file.size > BACKEND_CONVERSION_LIMIT_BYTES ||
-    !BACKEND_CONVERTIBLE_MIMES.has(mime)
-  );
-
-  if (!needsClientConversion) {
+  if (mime === "image/webp") {
     return {
       original: file,
       variants: [],
-      processingStatus: mime === "image/webp" ? "webp_ready" : "backend_processing_pending",
+      processingStatus: "webp_ready",
     };
   }
 
@@ -165,6 +154,37 @@ export async function prepareSmartImage(
     variants: [],
     processingStatus: "webp_ready",
   };
+}
+
+/** Prepare image batches with a small worker pool to cap CPU and memory use. */
+export async function prepareSmartImages(
+  files: File[],
+  options: SmartImagePreparationOptions & { parallelism?: number } = {},
+): Promise<SmartImageBatchResult[]> {
+  const parallelism = options.parallelism ?? 2;
+  if (!Number.isInteger(parallelism) || parallelism < 1 || parallelism > 4) {
+    throw new Error("Image preparation parallelism must be between 1 and 4.");
+  }
+  const results: SmartImageBatchResult[] = new Array(files.length);
+  let nextIndex = 0;
+  const worker = async () => {
+    while (true) {
+      const index = nextIndex++;
+      if (index >= files.length) return;
+      try {
+        results[index] = {
+          status: "fulfilled",
+          value: await prepareSmartImage(files[index], options),
+        };
+      } catch (reason) {
+        results[index] = { status: "rejected", reason };
+      }
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(parallelism, files.length) }, () => worker()),
+  );
+  return results;
 }
 
 export function isImageUploadFile(file: File): boolean {

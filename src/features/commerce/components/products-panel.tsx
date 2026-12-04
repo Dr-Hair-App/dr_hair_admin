@@ -37,7 +37,11 @@ import { Modal, StatusPill } from "../../shared/components/ui";
 import { AdminTab, AdminTabBar } from "../../shared/components/admin-tab-bar";
 import { FullSizeImageViewer, type ViewerImage } from "../../shared/components/full-size-image-viewer";
 import { formatCurrency } from "../lib/format";
-import { prepareSmartImage } from "../../shared/lib/smart-image-upload";
+import {
+  prepareSmartImage,
+  prepareSmartImages,
+  type SmartImagePreparation,
+} from "../../shared/lib/smart-image-upload";
 import type {
   ProductBenefit,
   ProductClinicalClaim,
@@ -1135,14 +1139,21 @@ function ProductEditor({
 
   // Validate and optimize locally. Files are sent only with the final product
   // create/update FormData request, so a canceled editor never leaves R2 orphans.
-  const prepareSingleMediaFile = async (file: File, tempId: string) => {
+  const prepareSingleMediaFile = async (
+    file: File,
+    tempId: string,
+    batchResult?: PromiseSettledResult<SmartImagePreparation>,
+  ) => {
     setUploadMeta((prev) => ({
       ...prev,
       [tempId]: { status: "uploading", file },
     }));
 
     try {
-      const prepared = await prepareSmartImage(file);
+      let prepared: SmartImagePreparation;
+      if (batchResult?.status === "rejected") throw batchResult.reason;
+      if (batchResult?.status === "fulfilled") prepared = batchResult.value;
+      else prepared = await prepareSmartImage(file);
       stagedFiles.current.set(tempId, prepared.original);
       setUploadMeta((prev) => ({ ...prev, [tempId]: { status: "ready", file } }));
       setForm((prev) => ({
@@ -1249,8 +1260,13 @@ function ProductEditor({
       };
     });
 
+    const prepared = await prepareSmartImages(validFiles.map((item) => item.file), {
+      parallelism: 2,
+    });
     await Promise.allSettled(
-      validFiles.map((v) => prepareSingleMediaFile(v.file, v.tempId))
+      validFiles.map((item, index) =>
+        prepareSingleMediaFile(item.file, item.tempId, prepared[index]),
+      ),
     );
   };
 

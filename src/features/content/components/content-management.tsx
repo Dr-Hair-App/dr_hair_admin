@@ -610,9 +610,7 @@ export function ContentManagement({
         });
         setFormMediaUrl(previewUrl);
         clearFormError("media");
-        onToast(prepared.processingStatus === "webp_ready"
-          ? "Lossless WebP image is ready and will upload when you save."
-          : "Image is ready; it will be converted to WebP before storage when you save.");
+        onToast("Lossless WebP image is ready and will upload when you save.");
       } catch (error) {
         onToast(error instanceof Error ? error.message : "Image preparation failed.");
       } finally {
