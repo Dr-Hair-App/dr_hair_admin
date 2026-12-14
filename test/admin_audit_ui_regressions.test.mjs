@@ -33,7 +33,7 @@ after(async () => {
   await browser?.close();
 });
 
-async function newAdminPage(pageName, { failNotificationHistoryOnce = false, failAudienceCountOnce = false, failBillingLoadOnce = false, adminRole = "super_admin", adminPermissions = [], authenticated = true, productFixture = [] } = {}) {
+async function newAdminPage(pageName, { failNotificationHistoryOnce = false, failAudienceCountOnce = false, failBillingLoadOnce = false, adminRole = "super_admin", adminPermissions = [], authenticated = true, productFixture = [], bannerFixture = [] } = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await context.newPage();
   const pageErrors = [];
@@ -92,6 +92,8 @@ async function newAdminPage(pageName, { failNotificationHistoryOnce = false, fai
       }
     } else if (url.pathname === "/api/admin/products") {
       body = { status: "success", data: { items: productFixture } };
+    } else if (url.pathname === "/api/admin/content") {
+      body = { status: "success", data: { items: bannerFixture } };
     } else if (url.pathname === "/api/admin/coupons") {
       body = { status: "success", data: { coupons: [], items: [] } };
     } else if (url.pathname === "/api/admin/dashboard/summary") {
@@ -192,11 +194,27 @@ async function newAdminPage(pageName, { failNotificationHistoryOnce = false, fai
 describe("Admin audit UI regressions (mocked API only)", () => {
   it("saves and publishes a shared home revision from Admin", async (t) => {
     if (!browser) return t.skip("Browser could not start.");
-    const { context, page, pageErrors } = await newAdminPage("/content");
+    const { context, page, pageErrors } = await newAdminPage("/content", { bannerFixture: [
+      {
+        id: "shared-home-banner-qa",
+        type: "banner",
+        title: "Shared QA Banner",
+        subtitle: "This synthetic banner is used only by the mocked browser test.",
+        imageUrl: "https://cdn.example.test/shared-home-banner.webp",
+        actionUrl: "/products/prd-hero-01",
+        status: "published",
+        sortOrder: 2,
+        metadata: { bannerPlacement: "Home hero", platforms: ["web", "android", "ios"], ctaText: "View QA item" },
+      },
+    ] });
     const requests = [];
+    const draftPayloads = [];
     page.on("request", (request) => {
       const url = new URL(request.url());
-      if (url.pathname.includes("/api/admin/content/home/")) requests.push(`${request.method()} ${url.pathname}`);
+      if (url.pathname.includes("/api/admin/content/home/")) {
+        requests.push(`${request.method()} ${url.pathname}`);
+        if (request.method() === "PUT" && url.pathname.endsWith("/draft")) draftPayloads.push(request.postDataJSON());
+      }
     });
     try {
       await page.getByRole("tab", { name: "Home screen" }).click();
@@ -205,6 +223,10 @@ describe("Admin audit UI regressions (mocked API only)", () => {
       await page.getByText(/Home content published to web, Android and iOS/).waitFor({ state: "visible" });
       assert.ok(requests.includes("PUT /api/admin/content/home/mobile_home/draft"));
       assert.ok(requests.includes("POST /api/admin/content/home/mobile_home/publish"));
+      const draftItem = draftPayloads.at(-1)?.sections?.[0]?.items?.[0];
+      assert.equal(draftItem?.id, "shared-home-banner-qa");
+      assert.deepEqual(draftItem?.metadata?.platforms, ["web", "android", "ios"]);
+      assert.equal(draftItem?.metadata?.ctaText, "View QA item");
       assert.deepEqual(pageErrors, []);
     } finally {
       await context.close();
