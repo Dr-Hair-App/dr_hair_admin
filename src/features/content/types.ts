@@ -69,6 +69,7 @@ export interface BannerContentItem {
   startsAt?: string;
   endsAt?: string;
   placement?: "Home hero" | "Home card";
+  platforms?: ("web" | "android" | "ios")[];
   backgroundColor?: string;
   contentAlignment?: "left" | "center" | "right";
   ctaPosition?: "below_text" | "bottom_left" | "bottom_center" | "bottom_right" | "custom";

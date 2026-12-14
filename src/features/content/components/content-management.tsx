@@ -38,6 +38,7 @@ import type { AdminPermissionId } from "../../shared/types";
 import type { CouponRecord } from "../../commerce/types";
 import { destinationFromRoute } from "../lib/app-destinations";
 import { BannerPreviewEditor, createDefaultBannerLayers, normalizeBannerLayers } from "./banner-preview-editor";
+import { HomeLayoutPublishingPanel } from "./home-layout-publishing-panel";
 
 const appBannerRoutes = [
   { path: "/hair-test", label: "Hair assessment" },
@@ -168,6 +169,7 @@ function mapSavedBanner(item: Record<string, unknown>): BannerContentItem {
     startsAt: typeof metadata.startsAt === "string" ? metadata.startsAt : undefined,
     endsAt: typeof metadata.endsAt === "string" ? metadata.endsAt : undefined,
     placement: metadata.bannerPlacement === "Home card" ? "Home card" : "Home hero",
+    platforms: Array.isArray(metadata.platforms) ? metadata.platforms as BannerContentItem["platforms"] : undefined,
     backgroundColor: typeof metadata.backgroundColor === "string" ? metadata.backgroundColor : "#fff7ed",
     contentAlignment: metadata.contentAlignment === "center" || metadata.contentAlignment === "right" ? metadata.contentAlignment : "left",
     ctaPosition: ["below_text", "bottom_left", "bottom_center", "bottom_right", "custom"].includes(String(metadata.ctaPosition)) ? metadata.ctaPosition as BannerContentItem["ctaPosition"] : "below_text",
@@ -445,6 +447,7 @@ export function ContentManagement({
   const [formStartsAt, setFormStartsAt] = useState("");
   const [formEndsAt, setFormEndsAt] = useState("");
   const [formPlacement, setFormPlacement] = useState<"Home hero" | "Home card">("Home hero");
+  const [formPlatforms, setFormPlatforms] = useState<("web" | "android" | "ios")[]>(["web", "android", "ios"]);
   const [formBackgroundColor, setFormBackgroundColor] = useState("#fff7ed");
   const [formContentAlignment, setFormContentAlignment] = useState<"left" | "center" | "right">("left");
   const [formCtaPosition, setFormCtaPosition] = useState<"below_text" | "bottom_left" | "bottom_center" | "bottom_right" | "custom">("below_text");
@@ -731,6 +734,7 @@ export function ContentManagement({
       setFormStartsAt(b.startsAt ?? "");
       setFormEndsAt(b.endsAt ?? "");
       setFormPlacement(b.placement ?? "Home hero");
+      setFormPlatforms(b.platforms ?? ["web", "android", "ios"]);
       setFormBackgroundColor(b.backgroundColor ?? "#fff7ed");
       setFormContentAlignment(b.contentAlignment ?? "left");
       setFormCtaPosition(b.ctaPosition ?? "below_text");
@@ -777,6 +781,10 @@ export function ContentManagement({
       }
     }
     if (activeTab === "banners") {
+      if (formPlatforms.length === 0) {
+        showFormError("platforms", "banner-platform-web", "Choose at least one platform for this banner.");
+        return;
+      }
       if (!formMediaUrl.trim()) {
         showFormError("media", "media-upload-trigger", "Add a banner image before saving this home placement.");
         return;
@@ -984,6 +992,7 @@ export function ContentManagement({
             category: formCategory.trim(),
             ctaText: formDetailTag.trim(),
             bannerPlacement: formPlacement,
+            platforms: formPlatforms,
             featuredOfferCode: formOfferCode || "",
             startsAt: formStartsAt,
             endsAt: formEndsAt,
@@ -1105,7 +1114,7 @@ export function ContentManagement({
       const updated = mapSavedBanner(result.data as Record<string, unknown>);
       setBanners((current) => current.map((item) => item.id === banner.id ? updated : item));
       onAudit(nextApiStatus === "published" ? "published app banner" : "unpublished app banner", banner.title);
-      onToast(nextApiStatus === "published" ? "Banner published to the app." : "Banner moved back to drafts.");
+      onToast(nextApiStatus === "published" ? "Banner published to web, Android and iOS." : "Banner unpublished from web, Android and iOS.");
     } catch (error) {
       onToast(error instanceof Error ? error.message : "Banner status could not be updated.");
     } finally {
@@ -1250,6 +1259,7 @@ export function ContentManagement({
       {scope === "content" && videoLoadError && <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900" role="status">Saved videos could not refresh from the API: {videoLoadError}</div>}
       {managedContentError && <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-900" role="alert"><span>Saved {activeTab === "reviews" ? "patient stories" : "app content"} could not load: {managedContentError}</span><button type="button" className="button button-secondary button-small" onClick={() => void refreshManagedContent()} disabled={isRefreshingManagedContent}>Try again</button></div>}
       {managedContentLoading && activeTab !== "videos" && <div className="mb-4 rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-500" role="status">Loading saved {activeTab === "reviews" ? "patient stories" : "home banners"}…</div>}
+      {scope === "home" && activeTab === "banners" && <HomeLayoutPublishingPanel banners={banners} canEdit={canEdit} canPublish={canPublish} onToast={onToast} />}
 
       {embedded && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -2397,6 +2407,20 @@ export function ContentManagement({
                         <span className="banner-layout-thumb banner-layout-thumb--card"><i /><b /></span><span><strong>Standard banner</strong><small>Compact home card</small></span>
                       </button>
                     </div>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <fieldset className="sm:col-span-2" aria-invalid={Boolean(formErrors.platforms)} aria-describedby={formErrors.platforms ? "banner-platforms-error" : undefined}>
+                      <legend className="mb-1 text-xs font-medium text-slate-600">Show on</legend>
+                      <div className="flex gap-4">
+                        {(["web", "android", "ios"] as const).map((platform) => (
+                          <label key={platform} className="flex items-center gap-2 text-xs text-slate-700">
+                            <input id={`banner-platform-${platform}`} type="checkbox" checked={formPlatforms.includes(platform)} onChange={(event) => { clearFormError("platforms"); setFormPlatforms((current) => event.target.checked ? [...current, platform] : current.filter((value) => value !== platform)); }} />
+                            {platform === "web" ? "Web" : platform === "android" ? "Android" : "iOS"}
+                          </label>
+                        ))}
+                      </div>
+                      {formErrors.platforms && <p id="banner-platforms-error" className="mt-1 text-[11px] text-rose-700" role="alert">{formErrors.platforms}</p>}
+                    </fieldset>
                   </div>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>

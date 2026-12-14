@@ -190,6 +190,27 @@ async function newAdminPage(pageName, { failNotificationHistoryOnce = false, fai
 }
 
 describe("Admin audit UI regressions (mocked API only)", () => {
+  it("saves and publishes a shared home revision from Admin", async (t) => {
+    if (!browser) return t.skip("Browser could not start.");
+    const { context, page, pageErrors } = await newAdminPage("/content");
+    const requests = [];
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (url.pathname.includes("/api/admin/content/home/")) requests.push(`${request.method()} ${url.pathname}`);
+    });
+    try {
+      await page.getByRole("tab", { name: "Home screen" }).click();
+      await page.getByRole("heading", { name: "Shared home content" }).waitFor({ state: "visible" });
+      await page.getByRole("button", { name: "Publish to all apps" }).click();
+      await page.getByText(/Home content published to web, Android and iOS/).waitFor({ state: "visible" });
+      assert.ok(requests.includes("PUT /api/admin/content/home/mobile_home/draft"));
+      assert.ok(requests.includes("POST /api/admin/content/home/mobile_home/publish"));
+      assert.deepEqual(pageErrors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
   it("previews hero and standard banners and supports editable, ordered layers", async (t) => {
     if (!browser) return t.skip("Browser could not start.");
     const { context, page, pageErrors } = await newAdminPage("/content", { productFixture: [
@@ -200,6 +221,12 @@ describe("Admin audit UI regressions (mocked API only)", () => {
       await page.getByRole("tab", { name: "Home screen" }).click();
       await page.getByRole("button", { name: "Create banner" }).click();
       await page.getByRole("heading", { name: "Home Banner Builder" }).waitFor({ state: "visible" });
+      for (const platform of ["Web", "Android", "iOS"]) {
+        assert.equal(await page.getByRole("checkbox", { name: platform }).isChecked(), true, `${platform} should be selected for a new shared banner`);
+      }
+      await page.getByRole("checkbox", { name: "iOS" }).uncheck();
+      assert.equal(await page.getByRole("checkbox", { name: "iOS" }).isChecked(), false, "Admin can target the banner to selected platforms");
+      await page.getByRole("checkbox", { name: "iOS" }).check();
       const routeSelect = page.getByLabel("CTA destination");
       await routeSelect.selectOption("/products/prd-hero-01");
       assert.equal(await routeSelect.evaluate((select) => select.value), "/products/prd-hero-01");
@@ -275,6 +302,10 @@ describe("Admin audit UI regressions (mocked API only)", () => {
       assert.equal(await imageLeft.getAttribute("value"), "-100");
 
       await page.locator("#content-title").fill("Your new hair care journey");
+      for (const platform of ["Web", "Android", "iOS"]) await page.getByRole("checkbox", { name: platform }).uncheck();
+      await page.getByRole("button", { name: "Save Draft" }).click();
+      await page.getByRole("alert").filter({ hasText: "Choose at least one platform" }).waitFor({ state: "visible" });
+      await page.getByRole("checkbox", { name: "Web" }).check();
       await page.getByRole("button", { name: /Plain title/ }).click();
       await page.getByLabel("Highlight phrase").fill("hair care");
       assert.equal(await page.getByTestId("banner-layer-title").locator("span").innerText(), "hair care");
