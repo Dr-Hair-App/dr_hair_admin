@@ -45,8 +45,11 @@ export function HomeLayoutPublishingPanel({ banners, canEdit, canPublish, onToas
     });
     const hero = { id: "home-banners", type: "banner", order: cardsFirst ? 1 : 0, items: publishable.filter((item) => item.placement !== "Home card").map(toItem) };
     const cards = { id: "home-cards", type: "banner", order: cardsFirst ? 0 : 1, items: publishable.filter((item) => item.placement === "Home card").map(toItem) };
-    return cardsFirst ? [cards, hero] : [hero, cards];
-  }, [banners, cardsFirst]);
+    const editorialSections = layout.sections.filter((section) =>
+      Boolean(section && typeof section === "object" && (section as { type?: unknown }).type !== "banner"),
+    );
+    return cardsFirst ? [cards, hero, ...editorialSections] : [hero, cards, ...editorialSections];
+  }, [banners, cardsFirst, layout.sections]);
 
   const load = async () => {
     const [draftResponse, historyResponse] = await Promise.all([
