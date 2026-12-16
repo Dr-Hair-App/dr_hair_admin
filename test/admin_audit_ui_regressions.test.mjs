@@ -33,10 +33,11 @@ after(async () => {
   await browser?.close();
 });
 
-async function newAdminPage(pageName, { failNotificationHistoryOnce = false, failAudienceCountOnce = false, failBillingLoadOnce = false, adminRole = "super_admin", adminPermissions = [], authenticated = true, productFixture = [], bannerFixture = [] } = {}) {
+async function newAdminPage(pageName, { failNotificationHistoryOnce = false, failAudienceCountOnce = false, failBillingLoadOnce = false, failHomePreview = false, adminRole = "super_admin", adminPermissions = [], authenticated = true, productFixture = [], bannerFixture = [] } = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await context.newPage();
   const pageErrors = [];
+  const consoleErrors = [];
   const apiRequests = [];
   let apiTrafficPageTwoReads = 0;
   let apiTrafficShrunk = false;
@@ -45,9 +46,21 @@ async function newAdminPage(pageName, { failNotificationHistoryOnce = false, fai
   let billingReads = 0;
   let loginPayload;
   page.on("pageerror", (error) => pageErrors.push(error.message));
+  page.on("console", (msg) => {
+    if (msg.type() === "error") consoleErrors.push(msg.text());
+  });
   page.on("request", (request) => {
     const url = new URL(request.url());
     if (url.pathname.startsWith("/api/")) apiRequests.push(url.toString());
+  });
+
+  await page.route("https://cdn.example.test/**", async (route) => {
+    // 1x1 transparent PNG so synthetic CDN image fixtures load cleanly with zero console errors
+    const tinyPng = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+      "base64",
+    );
+    await route.fulfill({ status: 200, contentType: "image/png", body: tinyPng });
   });
 
   await page.route("**/api/**", async (route) => {
@@ -93,7 +106,31 @@ async function newAdminPage(pageName, { failNotificationHistoryOnce = false, fai
     } else if (url.pathname === "/api/admin/products") {
       body = { status: "success", data: { items: productFixture } };
     } else if (url.pathname === "/api/admin/content") {
-      body = { status: "success", data: { items: bannerFixture } };
+      if (route.request().method() === "POST") {
+        const created = JSON.parse(route.request().postData() || "{}");
+        body = {
+          status: "success",
+          data: {
+            id: "qa-created-banner-1",
+            ...created,
+            updated_at: "2026-12-16T12:00:00.000Z",
+          },
+        };
+      } else {
+        body = { status: "success", data: { items: bannerFixture } };
+      }
+    } else if (url.pathname === "/api/admin/content/home/mobile_home/preview" && route.request().method() === "POST") {
+      if (failHomePreview) {
+        status = 422;
+        body = { status: "error", message: "Home layout rejected: invalid CTA route", data: null };
+      } else {
+        const preview = JSON.parse(route.request().postData() || "{}");
+        body = { status: "success", data: { schema_version: 1, revision: 0, sections: preview.sections || [] } };
+      }
+    } else if (url.pathname === "/api/admin/content/home/mobile_home/draft" && route.request().method() === "PUT") {
+      body = { status: "success", data: { draftRevision: 2 } };
+    } else if (url.pathname === "/api/admin/content/home/mobile_home/publish" && route.request().method() === "POST") {
+      body = { status: "success", data: { revision: 1 } };
     } else if (url.pathname === "/api/admin/coupons") {
       body = { status: "success", data: { coupons: [], items: [] } };
     } else if (url.pathname === "/api/admin/dashboard/summary") {
@@ -188,13 +225,20 @@ async function newAdminPage(pageName, { failNotificationHistoryOnce = false, fai
   });
 
   await page.goto(`${BASE_URL}${pageName}`, { waitUntil: "domcontentloaded", timeout: 15000 });
-  return { context, page, pageErrors, apiRequests, getLoginPayload: () => loginPayload };
+  return { context, page, pageErrors, consoleErrors, apiRequests, getLoginPayload: () => loginPayload };
 }
 
 describe("Admin audit UI regressions (mocked API only)", () => {
   it("saves and publishes a shared home revision from Admin", async (t) => {
     if (!browser) return t.skip("Browser could not start.");
-    const { context, page, pageErrors } = await newAdminPage("/content", { bannerFixture: [
+    const sduiLayers = {
+      image: { x: 40, y: 20, width: 60, height: 80, z: 0, visible: true, fit: "contain" },
+      badge: { x: 8, y: 12, width: 42, height: 12, z: 2, visible: true },
+      title: { x: 8, y: 28, width: 46, height: 26, z: 3, visible: true },
+      subtitle: { x: 8, y: 56, width: 46, height: 14, z: 4, visible: true },
+      cta: { x: 8, y: 74, width: 46, height: 16, z: 5, visible: true },
+    };
+    const { context, page, pageErrors, consoleErrors } = await newAdminPage("/content", { bannerFixture: [
       {
         id: "shared-home-banner-qa",
         type: "banner",
@@ -204,7 +248,39 @@ describe("Admin audit UI regressions (mocked API only)", () => {
         actionUrl: "/products/prd-hero-01",
         status: "published",
         sortOrder: 2,
-        metadata: { bannerPlacement: "Home hero", platforms: ["web", "android", "ios"], ctaText: "View QA item" },
+        metadata: {
+          bannerPlacement: "Home hero",
+          platforms: ["web", "android", "ios"],
+          category: "Surgeon Care",
+          badge: "Surgeon Care",
+          ctaText: "View QA item",
+          featuredOfferCode: "CARE10",
+          startsAt: "2026-12-01",
+          endsAt: "2026-12-31",
+          backgroundType: "linear",
+          backgroundColor: "#e0f2fe",
+          backgroundColorEnd: "#bae6fd",
+          gradientAngle: 90,
+          gradientStopStart: 10,
+          gradientStopEnd: 90,
+          gradientCenterX: 30,
+          gradientCenterY: 40,
+          contentAlignment: "center",
+          ctaPosition: "bottom_center",
+          richTextTitle: true,
+          titleColor: "#0f172a",
+          titleAccentText: "QA",
+          titleAccentColor: "#0d9488",
+          subtitleColor: "#334155",
+          badgeColor: "#ffffff",
+          badgeTextColor: "#0f766e",
+          ctaColor: "#0f172a",
+          ctaTextColor: "#f8fafc",
+          secondaryCtaLabel: "Explore Products",
+          secondaryActionUrl: "/products",
+          heightPercent: 38,
+          layers: sduiLayers,
+        },
       },
     ] });
     const requests = [];
@@ -218,16 +294,75 @@ describe("Admin audit UI regressions (mocked API only)", () => {
     });
     try {
       await page.getByRole("tab", { name: "Home screen" }).click();
-      await page.getByRole("heading", { name: "Shared home content" }).waitFor({ state: "visible" });
-      await page.getByRole("button", { name: "Publish to all apps" }).click();
+      await page.getByRole("heading", { name: "Home page publishing" }).waitFor({ state: "visible" });
+      await page.getByRole("button", { name: "Publish changes" }).click();
       await page.getByText(/Home content published to web, Android and iOS/).waitFor({ state: "visible" });
+      assert.ok(requests.includes("POST /api/admin/content/home/mobile_home/preview"));
       assert.ok(requests.includes("PUT /api/admin/content/home/mobile_home/draft"));
       assert.ok(requests.includes("POST /api/admin/content/home/mobile_home/publish"));
+      assert.ok(requests.indexOf("POST /api/admin/content/home/mobile_home/preview") < requests.indexOf("PUT /api/admin/content/home/mobile_home/draft"));
+      assert.ok(requests.indexOf("PUT /api/admin/content/home/mobile_home/draft") < requests.indexOf("POST /api/admin/content/home/mobile_home/publish"));
       const draftItem = draftPayloads.at(-1)?.sections?.[0]?.items?.[0];
       assert.equal(draftItem?.id, "shared-home-banner-qa");
       assert.deepEqual(draftItem?.metadata?.platforms, ["web", "android", "ios"]);
       assert.equal(draftItem?.metadata?.ctaText, "View QA item");
+      assert.equal(draftItem?.metadata?.badge, "Surgeon Care");
+      assert.equal(draftItem?.metadata?.category, "Surgeon Care");
+      assert.equal(draftItem?.metadata?.backgroundType, "linear");
+      assert.equal(draftItem?.metadata?.backgroundColor, "#e0f2fe");
+      assert.equal(draftItem?.metadata?.backgroundColorEnd, "#bae6fd");
+      assert.equal(draftItem?.metadata?.gradientAngle, 90);
+      assert.equal(draftItem?.metadata?.gradientStopStart, 10);
+      assert.equal(draftItem?.metadata?.gradientStopEnd, 90);
+      assert.equal(draftItem?.metadata?.gradientCenterX, 30);
+      assert.equal(draftItem?.metadata?.gradientCenterY, 40);
+      assert.equal(draftItem?.metadata?.contentAlignment, "center");
+      assert.equal(draftItem?.metadata?.ctaPosition, "bottom_center");
+      assert.equal(draftItem?.metadata?.richTextTitle, true);
+      assert.equal(draftItem?.metadata?.titleColor, "#0f172a");
+      assert.equal(draftItem?.metadata?.titleAccentText, "QA");
+      assert.equal(draftItem?.metadata?.titleAccentColor, "#0d9488");
+      assert.equal(draftItem?.metadata?.subtitleColor, "#334155");
+      assert.equal(draftItem?.metadata?.badgeColor, "#ffffff");
+      assert.equal(draftItem?.metadata?.badgeTextColor, "#0f766e");
+      assert.equal(draftItem?.metadata?.ctaColor, "#0f172a");
+      assert.equal(draftItem?.metadata?.ctaTextColor, "#f8fafc");
+      assert.equal(draftItem?.metadata?.secondaryCtaLabel, "Explore Products");
+      assert.equal(draftItem?.metadata?.secondaryActionUrl, "/products");
+      assert.equal(draftItem?.metadata?.heightPercent, 38);
+      assert.equal(draftItem?.metadata?.featuredOfferCode, "CARE10");
+      assert.deepEqual(draftItem?.metadata?.layers, sduiLayers);
       assert.deepEqual(pageErrors, []);
+      assert.deepEqual(consoleErrors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("blocks draft save and publish when server-side SDUI preview validation fails", async (t) => {
+    if (!browser) return t.skip("Browser could not start.");
+    const { context, page, apiRequests } = await newAdminPage("/content", {
+      failHomePreview: true,
+      bannerFixture: [{
+        id: "shared-home-banner-invalid-qa",
+        type: "banner",
+        title: "Validation QA banner",
+        subtitle: "Synthetic fixture for server-side SDUI validation.",
+        imageUrl: "https://cdn.example.test/validation-banner.webp",
+        actionUrl: "//unsafe.example.test",
+        status: "published",
+        sortOrder: 0,
+        metadata: { bannerPlacement: "Home hero", platforms: ["web", "android", "ios"], ctaText: "Shop" },
+      }],
+    });
+    try {
+      await page.getByRole("tab", { name: "Home screen" }).click();
+      await page.getByRole("button", { name: "Publish changes" }).click();
+      await page.locator('[role="alert"]').filter({ hasText: "Home layout rejected: invalid CTA route" }).waitFor({ state: "visible" });
+      const homeRequests = apiRequests.map((value) => new URL(value)).filter((url) => url.pathname.includes("/api/admin/content/home/mobile_home/"));
+      assert.equal(homeRequests.filter((url) => url.pathname.endsWith("/preview")).length, 1);
+      assert.equal(homeRequests.filter((url) => url.pathname.endsWith("/draft")).length, 0);
+      assert.equal(homeRequests.filter((url) => url.pathname.endsWith("/publish")).length, 0);
     } finally {
       await context.close();
     }
@@ -235,13 +370,23 @@ describe("Admin audit UI regressions (mocked API only)", () => {
 
   it("previews hero and standard banners and supports editable, ordered layers", async (t) => {
     if (!browser) return t.skip("Browser could not start.");
-    const { context, page, pageErrors } = await newAdminPage("/content", { productFixture: [
+    const { context, page, pageErrors, consoleErrors } = await newAdminPage("/content", { productFixture: [
       { id: "prd-hero-01", name: "Hair Growth Kit", status: "active" },
       { id: "prd-archived-02", name: "Archived Serum", status: "archived" },
     ] });
+    const savedContentPayloads = [];
+    const draftPayloads = [];
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (request.method() === "POST" && url.pathname === "/api/admin/content") {
+        savedContentPayloads.push(request.postDataJSON());
+      } else if (request.method() === "PUT" && url.pathname.endsWith("/draft")) {
+        draftPayloads.push(request.postDataJSON());
+      }
+    });
     try {
       await page.getByRole("tab", { name: "Home screen" }).click();
-      await page.getByRole("button", { name: "Create banner" }).click();
+      await page.getByRole("button", { name: "Add banner" }).click();
       await page.getByRole("heading", { name: "Home Banner Builder" }).waitFor({ state: "visible" });
       for (const platform of ["Web", "Android", "iOS"]) {
         assert.equal(await page.getByRole("checkbox", { name: platform }).isChecked(), true, `${platform} should be selected for a new shared banner`);
@@ -249,7 +394,7 @@ describe("Admin audit UI regressions (mocked API only)", () => {
       await page.getByRole("checkbox", { name: "iOS" }).uncheck();
       assert.equal(await page.getByRole("checkbox", { name: "iOS" }).isChecked(), false, "Admin can target the banner to selected platforms");
       await page.getByRole("checkbox", { name: "iOS" }).check();
-      const routeSelect = page.getByLabel("CTA destination");
+      const routeSelect = page.getByLabel("CTA destination", { exact: true });
       await routeSelect.selectOption("/products/prd-hero-01");
       assert.equal(await routeSelect.evaluate((select) => select.value), "/products/prd-hero-01");
       const routeValues = await routeSelect.locator("option").evaluateAll((options) => options.map((option) => option.value));
@@ -304,6 +449,16 @@ describe("Admin audit UI regressions (mocked API only)", () => {
       await page.mouse.up();
       assert.ok(Number(await imageWidth.getAttribute("value")) > imageWidthBeforeResize, "dragging the corner should resize the image");
 
+      // Transform inspector Y & H controls
+      const topValue = page.getByLabel("Layer top value");
+      await topValue.fill("12");
+      await topValue.press("Enter");
+      assert.equal(await page.getByLabel("Layer top position").getAttribute("value"), "12");
+      const heightValue = page.getByLabel("Layer height value");
+      await heightValue.fill("75");
+      await heightValue.press("Enter");
+      assert.equal(await page.getByRole("slider", { name: "Layer height" }).getAttribute("value"), "75");
+
       await page.getByRole("button", { name: "Hide Banner image" }).click();
       assert.equal(await page.getByTestId("banner-layer-image").count(), 0);
       await page.getByRole("button", { name: "Show Banner image" }).click();
@@ -325,26 +480,152 @@ describe("Admin audit UI regressions (mocked API only)", () => {
 
       await page.locator("#content-title").fill("Your new hair care journey");
       for (const platform of ["Web", "Android", "iOS"]) await page.getByRole("checkbox", { name: platform }).uncheck();
-      await page.getByRole("button", { name: "Save Draft" }).click();
+      await page.getByRole("button", { name: "Save banner" }).click();
       await page.getByRole("alert").filter({ hasText: "Choose at least one platform" }).waitFor({ state: "visible" });
-      await page.getByRole("checkbox", { name: "Web" }).check();
+      for (const platform of ["Web", "Android", "iOS"]) await page.getByRole("checkbox", { name: platform }).check();
       await page.getByRole("button", { name: /Plain title/ }).click();
       await page.getByLabel("Highlight phrase").fill("hair care");
       assert.equal(await page.getByTestId("banner-layer-title").locator("span").innerText(), "hair care");
 
+      // Responsive layout & 3-pane Figma studio geometry checks
       await page.setViewportSize({ width: 390, height: 844 });
       const mobileLayout = await page.evaluate(() => ({ width: document.documentElement.scrollWidth, viewport: window.innerWidth }));
       assert.ok(mobileLayout.width <= mobileLayout.viewport, `mobile banner builder should not scroll horizontally (${mobileLayout.width}px > ${mobileLayout.viewport}px)`);
       await page.setViewportSize({ width: 1280, height: 800 });
-      const previewFrame = await page.locator(".banner-device-frame").boundingBox();
       const layerPanel = await page.locator(".banner-layer-panel").boundingBox();
-      assert.ok(previewFrame && layerPanel && layerPanel.x > previewFrame.x + previewFrame.width, "desktop layer controls should sit beside the preview on its right");
+      const livePreview = await page.locator("#banner-live-preview").boundingBox();
+      const previewFrame = await page.locator(".banner-device-frame").boundingBox();
+      const inspectorPanel = await page.locator(".banner-inspector-panel").boundingBox();
+      assert.ok(layerPanel && livePreview && previewFrame && inspectorPanel, "all 3 Figma studio panes should be visible on desktop");
+      assert.ok(layerPanel.x + layerPanel.width <= livePreview.x + 1, "left layers panel should sit to the left of the live preview canvas");
+      assert.ok(layerPanel.x + layerPanel.width <= previewFrame.x, "left layers panel should sit to the left of the device frame");
+      assert.ok(inspectorPanel.x >= livePreview.x + livePreview.width - 1, "right inspector panel should sit to the right of the live preview canvas");
+      assert.ok(inspectorPanel.x >= previewFrame.x + previewFrame.width, "right inspector panel should sit to the right of the device frame");
 
       await heroOption.click();
       assert.equal(await heroOption.getAttribute("aria-pressed"), "true");
       assert.equal(await page.getByRole("slider", { name: "Banner height" }).getAttribute("value"), "34");
       assert.match(await page.getByTestId("banner-canvas").getAttribute("class") || "", /banner-device-art--hero/);
+
+      // Cupertino sliding segmented control: Mobile -> Tablet -> Web
+      const mobileBtn = page.getByRole("button", { name: "Mobile preview" });
+      const tabletBtn = page.getByRole("button", { name: "Tablet preview" });
+      const webBtn = page.getByRole("button", { name: "Web preview" });
+      assert.equal(await mobileBtn.getAttribute("aria-pressed"), "true");
+      assert.equal(await page.getByLabel("Active preview frame dimensions").innerText(), "390 × 844");
+
+      await tabletBtn.click();
+      assert.equal(await tabletBtn.getAttribute("aria-pressed"), "true");
+      assert.equal(await page.getByLabel("Active preview frame dimensions").innerText(), "768 × 1024");
+      await page.locator(".banner-device-frame--tablet").waitFor({ state: "visible" });
+
+      await webBtn.click();
+      assert.equal(await webBtn.getAttribute("aria-pressed"), "true");
+      assert.equal(await page.getByLabel("Active preview frame dimensions").innerText(), "1280 × Web");
+      const webPreview = page.getByTestId("banner-web-preview");
+      await webPreview.waitFor({ state: "visible" });
+
+      // Web preview layer click selection & double-click inline editing (Escape must NOT close modal!)
+      await webPreview.locator('[data-banner-layer-id="badge"]').click();
+      assert.equal(await page.locator(".banner-layer-row.is-active .banner-layer-select span").innerText(), "Care badge");
+      await webPreview.locator('[data-banner-layer-id="title"]').dblclick();
+      const inlineTitleInput = webPreview.locator("input.banner-inline-text-input");
+      await inlineTitleInput.waitFor({ state: "visible" });
+      await inlineTitleInput.press("Escape");
+      assert.equal(await inlineTitleInput.count(), 0, "Escape should close inline text editing");
+      await page.getByRole("heading", { name: "Home Banner Builder" }).waitFor({ state: "visible" });
+
+      // Double-click badge in Web preview to edit inline and commit with Enter
+      await webPreview.locator('[data-banner-layer-id="badge"]').dblclick();
+      const inlineBadgeInput = webPreview.locator("input.banner-inline-text-input");
+      await inlineBadgeInput.waitFor({ state: "visible" });
+      await inlineBadgeInput.fill("Surgeon Led");
+      await inlineBadgeInput.press("Enter");
+      assert.equal(await page.locator("#banner-badge-text").inputValue(), "Surgeon Led");
+
+      // Inspector controls: badge text, typography/colors, alignment, solid/linear/radial gradients, CTA
+      await page.locator("#banner-badge-text").fill("Clinical Care");
+      await page.locator("#banner-subtitle").fill("Evidence-backed scalp care.");
+      await page.locator("#banner-title-color-text").fill("#112233");
+      await page.locator("#banner-title-accent-color-text").fill("#0b8980");
+      await page.locator("#banner-subtitle-color-text").fill("#334455");
+      await page.locator("#banner-badge-color-text").fill("#ecfdf5");
+      await page.locator("#banner-badge-text-color-text").fill("#065f46");
+      await page.getByRole("group", { name: "Banner content alignment" }).getByRole("button", { name: "center" }).click();
+      assert.equal(await page.getByRole("group", { name: "Banner content alignment" }).getByRole("button", { name: "center" }).getAttribute("aria-pressed"), "true");
+
+      // Fill controls: solid -> linear -> radial
+      const fillGroup = page.getByRole("group", { name: "Background fill type" });
+      await fillGroup.locator("button", { hasText: "linear" }).click();
+      await page.locator("#banner-background-color-text").fill("#fef3c7");
+      await page.locator("#banner-background-color-end-text").fill("#a7f3d0");
+      await page.getByLabel("Gradient start offset").fill("15");
+      await page.getByLabel("Gradient end offset").fill("85");
+      await page.getByLabel("Gradient angle").fill("90");
+      const linearStyle = await webPreview.locator(".banner-web-hero").evaluate((el) => el.style.background);
+      assert.match(linearStyle, /linear-gradient\(90deg/);
+
+      await fillGroup.locator("button", { hasText: "radial" }).click();
+      await page.getByLabel("Radial center X").fill("25");
+      await page.getByLabel("Radial center Y").fill("75");
+      const radialStyle = await webPreview.locator(".banner-web-hero").evaluate((el) => el.style.background);
+      assert.match(radialStyle, /radial-gradient\(circle at 25% 75%/);
+
+      await fillGroup.locator("button", { hasText: "solid" }).click();
+      const solidStyle = await webPreview.locator(".banner-web-hero").evaluate((el) => el.style.background);
+      assert.doesNotMatch(solidStyle, /gradient/);
+
+      // Switch back to radial so gradient fields are persisted cleanly
+      await fillGroup.locator("button", { hasText: "radial" }).click();
+
+      // CTA & Secondary CTA controls
+      await page.locator("#banner-cta-text").fill("Book Assessment");
+      await page.locator("#banner-cta-color-text").fill("#0f172a");
+      await page.locator("#banner-cta-text-color-text").fill("#ffffff");
+      await page.locator("#banner-secondary-cta-text").fill("View Kits");
+      await page.locator("#banner-secondary-target-route").selectOption("/products");
+      await page.locator("#content-media-url").fill("/images/hair_bennar.png");
+
+      // Save banner & verify lossless SDUI persistence through HomeLayoutPublishingPanel
+      await page.getByRole("button", { name: "Save banner" }).click();
+      await page.getByRole("heading", { name: "Home Banner Builder" }).waitFor({ state: "hidden" });
+
+      const savedPayload = savedContentPayloads.at(-1);
+      assert.equal(savedPayload?.title, "Your new hair care journey");
+      assert.equal(savedPayload?.metadata?.badge, "Clinical Care");
+      assert.equal(savedPayload?.metadata?.category, "Clinical Care");
+      assert.equal(savedPayload?.metadata?.backgroundType, "radial");
+      assert.equal(savedPayload?.metadata?.backgroundColor, "#fef3c7");
+      assert.equal(savedPayload?.metadata?.backgroundColorEnd, "#a7f3d0");
+      assert.equal(savedPayload?.metadata?.gradientStopStart, 15);
+      assert.equal(savedPayload?.metadata?.gradientStopEnd, 85);
+      assert.equal(savedPayload?.metadata?.gradientCenterX, 25);
+      assert.equal(savedPayload?.metadata?.gradientCenterY, 75);
+      assert.equal(savedPayload?.metadata?.contentAlignment, "center");
+      assert.equal(savedPayload?.metadata?.richTextTitle, true);
+      assert.equal(savedPayload?.metadata?.titleAccentText, "hair care");
+      assert.equal(savedPayload?.metadata?.titleColor, "#112233");
+      assert.equal(savedPayload?.metadata?.subtitleColor, "#334455");
+      assert.equal(savedPayload?.metadata?.badgeColor, "#ecfdf5");
+      assert.equal(savedPayload?.metadata?.badgeTextColor, "#065f46");
+      assert.equal(savedPayload?.metadata?.ctaColor, "#0f172a");
+      assert.equal(savedPayload?.metadata?.ctaTextColor, "#ffffff");
+      assert.equal(savedPayload?.metadata?.ctaText, "Book Assessment");
+      assert.equal(savedPayload?.metadata?.secondaryCtaLabel, "View Kits");
+      assert.equal(savedPayload?.metadata?.secondaryActionUrl, "/products");
+
+      await page.getByRole("button", { name: "Publish changes" }).click();
+      await page.getByText(/Home content published to web, Android and iOS/).waitFor({ state: "visible" });
+      const publishedHeroItem = draftPayloads.at(-1)?.sections?.[0]?.items?.[0];
+      assert.equal(publishedHeroItem?.id, "qa-created-banner-1");
+      assert.equal(publishedHeroItem?.metadata?.badge, "Clinical Care");
+      assert.equal(publishedHeroItem?.metadata?.backgroundType, "radial");
+      assert.equal(publishedHeroItem?.metadata?.gradientCenterX, 25);
+      assert.equal(publishedHeroItem?.metadata?.gradientCenterY, 75);
+      assert.equal(publishedHeroItem?.metadata?.contentAlignment, "center");
+      assert.equal(publishedHeroItem?.metadata?.secondaryCtaLabel, "View Kits");
       assert.deepEqual(pageErrors, []);
+      assert.deepEqual(consoleErrors, []);
     } finally {
       await context.close();
     }

@@ -117,6 +117,44 @@ describe("Admin production regression guards", () => {
     assert.match(styles, /@media \(max-width: 900px\)[\s\S]*?\.banner-builder-layout/);
   });
 
+  it("preserves full SDUI metadata in HomeLayoutPublishingPanel and Figma 3-pane web/escape contracts", async () => {
+    const content = await read("../src/features/content/components/content-management.tsx");
+    const preview = await read("../src/features/content/components/banner-preview-editor.tsx");
+    const publishing = await read("../src/features/content/components/home-layout-publishing-panel.tsx");
+    const styles = await read("../src/app/globals.css");
+    assert.match(content, /id="banner-badge-text"/);
+    assert.match(content, /banner-inspector-panel/);
+    assert.match(preview, /onPreviewDeviceChange\("web"\)/);
+    assert.match(preview, /data-banner-layer-id="title"/);
+    assert.match(preview, /e\.nativeEvent\.stopPropagation\(\)/);
+    assert.match(styles, /\.banner-layer-panel\s*\{[^}]*grid-column:\s*1/);
+    assert.match(styles, /\.banner-builder-preview\s*\{[^}]*grid-column:\s*2/);
+    assert.match(styles, /\.banner-builder-fields\.banner-inspector-panel\s*\{[^}]*grid-column:\s*3/);
+    for (const field of [
+      "backgroundType",
+      "backgroundColorEnd",
+      "gradientAngle",
+      "gradientStopStart",
+      "gradientStopEnd",
+      "gradientCenterX",
+      "gradientCenterY",
+      "richTextTitle",
+      "titleColor",
+      "subtitleColor",
+      "badgeColor",
+      "badgeTextColor",
+      "ctaColor",
+      "ctaTextColor",
+      "secondaryCtaLabel",
+      "secondaryActionUrl",
+      "heightPercent",
+      "mediaAssets",
+      "layers",
+    ]) {
+      assert.match(publishing, new RegExp(`\\b${field}:`), `HomeLayoutPublishingPanel must preserve SDUI field ${field}`);
+    }
+  });
+
   it("derives report patient names without synchronously resetting records in an effect", async () => {
     const page = await read("../src/features/operations/components/hair-tests-page.tsx");
     assert.match(page, /const recordsWithPatientNames = useMemo/);

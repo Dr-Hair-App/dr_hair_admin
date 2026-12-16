@@ -60,6 +60,7 @@ export interface BannerContentItem {
   title: string;
   subtitle: string;
   category: string;
+  badge?: string;
   imageUrl: string;
   mediaAssets?: ContentMediaAssets;
   ctaText: string;
@@ -91,6 +92,8 @@ export interface BannerContentItem {
   ctaTextColor?: string;
   secondaryCtaLabel?: string;
   secondaryActionUrl?: string;
+  trustTitle?: string;
+  trustSubtitle?: string;
   sortOrder?: number;
   heightPercent?: number;
   layers?: BannerLayerLayout;
