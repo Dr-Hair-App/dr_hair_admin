@@ -15,8 +15,6 @@ export function HomeLayoutPublishingPanel({ banners, canEdit, canPublish, onToas
   const [layout, setLayout] = useState<LayoutState>({ draftRevision: 0, activeRevision: 0, sections: [] });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [cardsFirst, setCardsFirst] = useState(false);
-  const [preview, setPreview] = useState<{ id: string; type: string; count: number }[] | null>(null);
   const [history, setHistory] = useState<{ revision: number; createdAt?: string; createdBy?: string }[]>([]);
   const sections = useMemo(() => {
     const publishable = banners.filter((banner) => String(banner.status).toLowerCase() === "published");
@@ -43,13 +41,13 @@ export function HomeLayoutPublishingPanel({ banners, canEdit, canPublish, onToas
         layers: banner.layers,
       },
     });
-    const hero = { id: "home-banners", type: "banner", order: cardsFirst ? 1 : 0, items: publishable.filter((item) => item.placement !== "Home card").map(toItem) };
-    const cards = { id: "home-cards", type: "banner", order: cardsFirst ? 0 : 1, items: publishable.filter((item) => item.placement === "Home card").map(toItem) };
+    const hero = { id: "home-banners", type: "banner", order: 0, items: publishable.filter((item) => item.placement !== "Home card").map(toItem) };
+    const cards = { id: "home-cards", type: "banner", order: 1, items: publishable.filter((item) => item.placement === "Home card").map(toItem) };
     const editorialSections = layout.sections.filter((section) =>
       Boolean(section && typeof section === "object" && (section as { type?: unknown }).type !== "banner"),
     );
-    return cardsFirst ? [cards, hero, ...editorialSections] : [hero, cards, ...editorialSections];
-  }, [banners, cardsFirst, layout.sections]);
+    return [hero, cards, ...editorialSections];
+  }, [banners, layout.sections]);
 
   const load = async () => {
     const [draftResponse, historyResponse] = await Promise.all([
@@ -107,17 +105,6 @@ export function HomeLayoutPublishingPanel({ banners, canEdit, canPublish, onToas
     finally { setBusy(false); }
   };
 
-  const requestPreview = async () => {
-    setBusy(true); setError("");
-    try {
-      const response = await fetch(`/api/admin/content/home/${SURFACE}/preview`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sections }) });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.message || "Home layout preview failed.");
-      setPreview((result.data?.sections || []).map((section: { id: string; type: string; items?: unknown[] }) => ({ id: section.id, type: section.type, count: section.items?.length || 0 })));
-    } catch (reason) { const message = reason instanceof Error ? reason.message : "Home layout preview failed."; setError(message); onToast(message); }
-    finally { setBusy(false); }
-  };
-
   const rollback = async (revision: number) => {
     setBusy(true); setError("");
     try {
@@ -131,18 +118,19 @@ export function HomeLayoutPublishingPanel({ banners, canEdit, canPublish, onToas
   };
 
   if (!canEdit && !canPublish) return null;
+  const bannerSections = sections as { id: string; items: unknown[] }[];
+  const heroCount = bannerSections.find((section) => section.id === "home-banners")?.items.length ?? 0;
+  const cardCount = bannerSections.find((section) => section.id === "home-cards")?.items.length ?? 0;
   return <section className="mb-4 rounded-xl border border-teal-200 bg-teal-50/70 p-4" aria-label="Shared home publishing">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div><h3 className="text-sm font-semibold text-slate-900">Shared home content</h3><p className="mt-1 text-xs text-slate-600">Web, Android and iOS receive one published revision. Active revision: {layout.activeRevision} · Draft: {layout.draftRevision} · {sections.reduce((count, section) => count + (section.items as unknown[]).length, 0)} published banners.</p></div>
+      <div><div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-semibold text-slate-900">Home page publishing</h3><span className="rounded-full border border-teal-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-teal-800">Live revision {layout.activeRevision}</span></div><p className="mt-1 text-xs text-slate-600">Ready to publish: {heroCount} hero banners · {cardCount} home cards. One publish updates the website and apps.</p></div>
       <div className="flex flex-wrap gap-2">
-        <button type="button" disabled={busy} onClick={() => setCardsFirst((value) => !value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50">Move {cardsFirst ? "hero" : "cards"} first</button>
-        <button type="button" disabled={busy} onClick={() => void requestPreview()} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50">Preview layout</button>
-        <button type="button" disabled={busy || !canEdit} onClick={() => void save()} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50">Save layout draft</button>
-        <button type="button" disabled={busy || !canPublish} onClick={() => void publish()} className="rounded-lg bg-teal-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">Publish to all apps</button>
+        <button type="button" disabled={busy || !canEdit} onClick={() => void save()} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50">{busy ? "Saving…" : "Save draft"}</button>
+        <button type="button" disabled={busy || !canPublish} onClick={() => void publish()} className="rounded-lg bg-teal-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{busy ? "Publishing…" : "Publish changes"}</button>
       </div>
     </div>
-    {preview && <div role="status" className="mt-3 flex flex-wrap gap-2 text-xs text-slate-700"><strong>Preview:</strong>{preview.map((section) => <span key={section.id} className="rounded bg-white px-2 py-1">{section.id === "home-banners" ? "Hero banners" : section.id === "home-cards" ? "Home cards" : section.type} · {section.count}</span>)}</div>}
+    {heroCount === 0 && <p className="mt-3 rounded-lg border border-amber-200 bg-white/80 px-3 py-2 text-xs leading-5 text-slate-700">No hero banner is published yet. The website will show its default Dr. Hair hero until you add a banner below and publish these changes.</p>}
     {error && <p role="alert" className="mt-3 text-xs text-red-700">{error}</p>}
-    {history.length > 0 && <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-600"><span>Revision history:</span>{history.slice(0, 5).map((entry) => <button type="button" key={entry.revision} disabled={busy || !canPublish || entry.revision === layout.activeRevision} onClick={() => void rollback(entry.revision)} className="rounded border border-slate-300 bg-white px-2 py-1 disabled:opacity-50">Restore {entry.revision}</button>)}</div>}
+    {history.length > 0 && <details className="mt-3 text-xs text-slate-600"><summary className="w-fit cursor-pointer font-medium">Revision history ({history.length})</summary><div className="mt-2 flex flex-wrap items-center gap-2">{history.slice(0, 5).map((entry) => <button type="button" key={entry.revision} disabled={busy || !canPublish || entry.revision === layout.activeRevision} onClick={() => void rollback(entry.revision)} className="rounded border border-slate-300 bg-white px-2 py-1 disabled:opacity-50">Restore revision {entry.revision}</button>)}</div></details>}
   </section>;
 }

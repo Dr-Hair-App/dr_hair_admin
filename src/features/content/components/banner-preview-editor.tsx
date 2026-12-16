@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { BatteryFull, Bell, ChevronDown, ChevronUp, Eye, EyeOff, Grip, Menu, Signal, Smartphone, Tablet, Wifi } from "lucide-react";
+import { BatteryFull, Bell, ChevronDown, ChevronUp, Eye, EyeOff, Grip, Menu, Monitor, Signal, Smartphone, Tablet, Wifi } from "lucide-react";
 import type { BannerContentItem, BannerLayerId, BannerLayerLayout } from "../types";
 
 const layerNames: Record<BannerLayerId, string> = {
@@ -11,6 +11,34 @@ const layerNames: Record<BannerLayerId, string> = {
   subtitle: "Supporting copy",
   cta: "Action button",
 };
+
+export function buildBannerBackgroundCss({
+  backgroundType = "solid",
+  backgroundColor = "#fff7ed",
+  backgroundColorEnd = "#fde68a",
+  gradientAngle = 135,
+  gradientStopStart = 0,
+  gradientStopEnd = 100,
+  gradientCenterX = 50,
+  gradientCenterY = 50,
+}: {
+  backgroundType?: "solid" | "linear" | "radial";
+  backgroundColor?: string;
+  backgroundColorEnd?: string;
+  gradientAngle?: number;
+  gradientStopStart?: number;
+  gradientStopEnd?: number;
+  gradientCenterX?: number;
+  gradientCenterY?: number;
+}): string {
+  if (backgroundType === "linear") {
+    return `linear-gradient(${gradientAngle}deg, ${backgroundColor} ${gradientStopStart}%, ${backgroundColorEnd} ${gradientStopEnd}%)`;
+  }
+  if (backgroundType === "radial") {
+    return `radial-gradient(circle at ${gradientCenterX}% ${gradientCenterY}%, ${backgroundColor} ${gradientStopStart}%, ${backgroundColorEnd} ${gradientStopEnd}%)`;
+  }
+  return backgroundColor;
+}
 
 export function createDefaultBannerLayers(placement: BannerContentItem["placement"] = "Home hero"): BannerLayerLayout {
   if (placement === "Home card") {
@@ -110,17 +138,34 @@ type BannerPreviewEditorProps = {
   titleColor: string;
   titleAccentText: string;
   titleAccentColor: string;
+  subtitleColor: string;
+  badgeColor: string;
+  badgeTextColor: string;
+  ctaColor: string;
+  ctaTextColor: string;
+  secondaryCtaLabel?: string;
   backgroundColor: string;
+  backgroundType: "solid" | "linear" | "radial";
+  backgroundColorEnd: string;
+  gradientAngle: number;
+  gradientStopStart: number;
+  gradientStopEnd: number;
+  gradientCenterX: number;
+  gradientCenterY: number;
+  onTitleChange?: (value: string) => void;
+  onSubtitleChange?: (value: string) => void;
+  onBadgeChange?: (value: string) => void;
+  onCtaChange?: (value: string) => void;
   heightPercent: number;
   onHeightPercentChange: (height: number) => void;
   contentAlignment: "left" | "center" | "right";
   imageUrl: string;
-  previewDevice: "mobile" | "tablet";
-  onPreviewDeviceChange: (device: "mobile" | "tablet") => void;
+  previewDevice: "mobile" | "tablet" | "web";
+  onPreviewDeviceChange: (device: "mobile" | "tablet" | "web") => void;
 };
 
 export function BannerPreviewEditor({
-  placement, layers, onLayersChange, onResetLayout, title, subtitle, badge, cta, richTextTitle, titleColor, titleAccentText, titleAccentColor, backgroundColor, heightPercent, onHeightPercentChange, contentAlignment, imageUrl,
+  placement, layers, onLayersChange, onResetLayout, title, subtitle, badge, cta, richTextTitle, titleColor, titleAccentText, titleAccentColor, subtitleColor, badgeColor, badgeTextColor, ctaColor, ctaTextColor, secondaryCtaLabel, backgroundColor, backgroundType, backgroundColorEnd, gradientAngle, gradientStopStart, gradientStopEnd, gradientCenterX, gradientCenterY, onTitleChange, onSubtitleChange, onBadgeChange, onCtaChange, heightPercent, onHeightPercentChange, contentAlignment, imageUrl,
   previewDevice, onPreviewDeviceChange,
 }: BannerPreviewEditorProps) {
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -135,9 +180,20 @@ export function BannerPreviewEditor({
     start: BannerLayerLayout[BannerLayerId];
   } | null>(null);
   const [selectedLayer, setSelectedLayer] = useState<BannerLayerId>("image");
+  const [editingTextLayer, setEditingTextLayer] = useState<Exclude<BannerLayerId, "image"> | null>(null);
   const isHero = placement === "Home hero";
   const orderedLayers = (Object.keys(layerNames) as BannerLayerId[]).sort((a, b) => layers[b].z - layers[a].z);
   const selected = layers[selectedLayer];
+  const resolvedBackground = buildBannerBackgroundCss({
+    backgroundType,
+    backgroundColor,
+    backgroundColorEnd,
+    gradientAngle,
+    gradientStopStart,
+    gradientStopEnd,
+    gradientCenterX,
+    gradientCenterY,
+  });
 
   const beginGesture = (event: React.PointerEvent, id: BannerLayerId, mode: "move" | "resize") => {
     if (event.button !== 0 || !canvasRef.current) return;
@@ -204,6 +260,25 @@ export function BannerPreviewEditor({
     });
   };
 
+  const renderInlineEditor = (id: Exclude<BannerLayerId, "image">, currentValue: string, onCommit?: (next: string) => void) => (
+    <input
+      autoFocus
+      type="text"
+      className="banner-inline-text-input"
+      value={currentValue}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+      onChange={(e) => onCommit?.(e.target.value)}
+      onBlur={() => setEditingTextLayer(null)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === "Escape") {
+          e.preventDefault();
+          setEditingTextLayer(null);
+        }
+      }}
+    />
+  );
+
   const renderLayerContent = (id: BannerLayerId) => {
     if (id === "image") {
       const source = imageUrl || (isHero ? "/images/hair_bennar.png" : "");
@@ -214,8 +289,12 @@ export function BannerPreviewEditor({
           </>
         : <div className="banner-editor-image-empty" aria-hidden="true" />;
     }
-    if (id === "badge") return <span className="banner-editor-badge">{badge || (isHero ? "Personal Care" : "Featured")}</span>;
+    if (id === "badge") {
+      if (editingTextLayer === "badge") return renderInlineEditor("badge", badge, onBadgeChange);
+      return <span className="banner-editor-badge" style={{ backgroundColor: badgeColor, color: badgeTextColor }}>{badge || (isHero ? "Personal Care" : "Featured")}</span>;
+    }
     if (id === "title") {
+      if (editingTextLayer === "title") return renderInlineEditor("title", title, onTitleChange);
       const value = title.trim() || "Your hair care journey starts right here";
       const accent = richTextTitle ? titleAccentText.trim() : "";
       const accentIndex = accent ? value.indexOf(accent) : -1;
@@ -223,20 +302,136 @@ export function BannerPreviewEditor({
         {accentIndex < 0 ? value : <>{value.slice(0, accentIndex)}<span style={{ color: titleAccentColor }}>{accent}</span>{value.slice(accentIndex + accent.length)}</>}
       </strong>;
     }
-    if (id === "subtitle") return <span className="banner-editor-subtitle">{subtitle.trim() || "Thoughtful care, made for your journey."}</span>;
-    return <span className="banner-editor-cta">{cta.trim() || "Free Hair Test"}<span aria-hidden="true"> →</span></span>;
+    if (id === "subtitle") {
+      if (editingTextLayer === "subtitle") return renderInlineEditor("subtitle", subtitle, onSubtitleChange);
+      return <span className="banner-editor-subtitle" style={{ color: subtitleColor }}>{subtitle.trim() || "Thoughtful care, made for your journey."}</span>;
+    }
+    if (editingTextLayer === "cta") return renderInlineEditor("cta", cta, onCtaChange);
+    return <span className="banner-editor-cta" style={{ backgroundColor: ctaColor, color: ctaTextColor }}>{cta.trim() || "Free Hair Test"}<span aria-hidden="true"> →</span></span>;
   };
 
+  const deviceIndex = previewDevice === "mobile" ? 0 : previewDevice === "tablet" ? 1 : 2;
+
   return (
-    <aside className="banner-builder-preview" id="banner-live-preview">
+    <aside className={`banner-builder-preview banner-builder-preview--${previewDevice}`} id="banner-live-preview">
       <div className="banner-preview-toolbar">
-        <div><h3>Live app preview</h3><p>{isHero ? "Home hero uses the current Dr. Hair home screen proportions." : "Standard banner appears as a compact home feed card."}</p></div>
+        <div><h3>Live app preview</h3><p>{previewDevice === "web" ? "Web preview matches portal.drhairindia.com desktop proportions." : isHero ? "Home hero uses the current Dr. Hair home screen proportions." : "Standard banner appears as a compact home feed card."}</p></div>
         <div className="banner-preview-device-switch" role="group" aria-label="Preview device size">
-          <button type="button" aria-pressed={previewDevice === "mobile"} onClick={() => onPreviewDeviceChange("mobile")} aria-label="Mobile preview"><Smartphone size={14} /> Mobile</button>
-          <button type="button" aria-pressed={previewDevice === "tablet"} onClick={() => onPreviewDeviceChange("tablet")} aria-label="Tablet preview"><Tablet size={14} /> Tablet</button>
+          <span
+            aria-hidden="true"
+            className="banner-preview-device-pill"
+            style={{ transform: `translateX(${deviceIndex * 100}%)` }}
+          />
+          <button type="button" aria-pressed={previewDevice === "mobile"} onClick={() => onPreviewDeviceChange("mobile")} aria-label="Mobile preview"><Smartphone size={13} /><span>Mobile</span></button>
+          <button type="button" aria-pressed={previewDevice === "tablet"} onClick={() => onPreviewDeviceChange("tablet")} aria-label="Tablet preview"><Tablet size={13} /><span>Tablet</span></button>
+          <button type="button" aria-pressed={previewDevice === "web"} onClick={() => onPreviewDeviceChange("web")} aria-label="Web preview"><Monitor size={13} /><span>Web</span></button>
         </div>
       </div>
 
+      <div className="banner-figma-stage">
+      {previewDevice === "web" ? (
+        <div className="banner-device-frame banner-device-frame--web" data-testid="banner-web-preview">
+          <div className="banner-web-topbar">
+            <div className="banner-web-dots"><span /><span /><span /></div>
+            <div className="banner-web-url">portal.drhairindia.com</div>
+          </div>
+          <div className="banner-web-navbar">
+            <strong className="banner-web-brand">Dr.Hair</strong>
+            <div className="banner-web-navlinks">
+              <span className="is-active">Home</span>
+              <span>Products</span>
+              <span>Reviews</span>
+              <span>Video Stories</span>
+              <span>About</span>
+              <span>Get App</span>
+            </div>
+            <span className="banner-web-navcta">Create account</span>
+          </div>
+          <div
+            className={`banner-web-hero banner-web-hero--${isHero ? "hero" : "card"}`}
+            style={{
+              background: resolvedBackground,
+              textAlign: contentAlignment,
+            }}
+          >
+            <div
+              className={`banner-web-hero-copy${layers.image.visible === false ? " is-full" : ""}`}
+              style={{
+                alignItems: contentAlignment === "center" ? "center" : contentAlignment === "right" ? "flex-end" : "flex-start",
+              }}
+            >
+              {layers.badge.visible && (
+                <span className="banner-web-badge" style={{ backgroundColor: badgeColor, color: badgeTextColor }}>
+                  {badge || (isHero ? "Surgeon-led hair restoration" : "Featured")}
+                </span>
+              )}
+              {layers.title.visible && (
+                <h4 className="banner-web-title" style={{ color: titleColor }}>
+                  {(() => {
+                    const value = title.trim() || "Hair transplant in Jaipur, by the surgeon you actually meet.";
+                    const accent = richTextTitle ? titleAccentText.trim() : "";
+                    const accentIndex = accent ? value.indexOf(accent) : -1;
+                    return accentIndex < 0 ? value : <>{value.slice(0, accentIndex)}<span style={{ color: titleAccentColor }}>{accent}</span>{value.slice(accentIndex + accent.length)}</>;
+                  })()}
+                </h4>
+              )}
+              {layers.subtitle.visible && (
+                <p className="banner-web-subtitle" style={{ color: subtitleColor }}>
+                  {subtitle.trim() || "Dr. Jai Bansal has performed more than 4,000 hair transplants over 15 years."}
+                </p>
+              )}
+              {layers.cta.visible && (
+                <div
+                  className="banner-web-actions"
+                  style={{
+                    justifyContent: contentAlignment === "center" ? "center" : contentAlignment === "right" ? "flex-end" : "flex-start",
+                  }}
+                >
+                  <span className="banner-web-cta" style={{ backgroundColor: ctaColor, color: ctaTextColor }}>
+                    {cta.trim() || "Start Free Hair Assessment"} →
+                  </span>
+                  {secondaryCtaLabel?.trim() && (
+                    <span className="banner-web-cta-secondary" style={{ color: titleColor, borderColor: `${titleColor}33` }}>
+                      {secondaryCtaLabel.trim()}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+            {layers.image.visible && (
+              <div className="banner-web-hero-media">
+                {(imageUrl || isHero) ? (
+                  <>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={imageUrl || "/images/hair_bennar.png"}
+                      alt=""
+                      draggable={false}
+                      style={{ objectFit: layers.image.fit || (isHero ? "contain" : "cover") }}
+                    />
+                  </>
+                ) : (
+                  <div className="banner-editor-image-empty" aria-hidden="true" />
+                )}
+                {isHero && (
+                  <div className="banner-web-trust-pill">
+                    <strong>Care led by your surgeon</strong>
+                    <small>Dr. Jai Bansal · Jaipur &amp; New Delhi</small>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+          {isHero && (
+            <div className="banner-web-metrics">
+              <span><strong>4,000+</strong><small>Transplants</small></span>
+              <span><strong>15+ Yrs</strong><small>Surgeon Led</small></span>
+              <span><strong>4.8/5</strong><small>550+ Ratings</small></span>
+            </div>
+          )}
+          <div className="banner-device-note">{placement} · Web home screen preview (portal.drhairindia.com)</div>
+        </div>
+      ) : (
       <div className={`banner-device-frame banner-device-frame--${previewDevice}`}>
         <div className="banner-device-notch" />
         <div className="banner-device-status"><span>9:41</span><span className="inline-flex items-center gap-1" aria-label="Signal, Wi-Fi, and battery"><Signal size={9} /><Wifi size={9} /><BatteryFull size={11} /></span></div>
@@ -245,7 +440,7 @@ export function BannerPreviewEditor({
           ref={canvasRef}
           className={`banner-device-art banner-device-art--${isHero ? "hero" : "card"}`}
           data-testid="banner-canvas"
-          style={{ "--banner-background": backgroundColor, aspectRatio: `${previewDevice === "mobile" ? 390 : 768} / ${Math.round((previewDevice === "mobile" ? 844 : 1024) * heightPercent / 100)}` } as React.CSSProperties}
+          style={{ "--banner-background": resolvedBackground, background: resolvedBackground, aspectRatio: `${previewDevice === "mobile" ? 390 : 768} / ${Math.round((previewDevice === "mobile" ? 844 : 1024) * heightPercent / 100)}` } as React.CSSProperties}
           onPointerMove={updateGesture}
           onPointerUp={finishGesture}
           onPointerCancel={finishGesture}
@@ -270,13 +465,16 @@ export function BannerPreviewEditor({
                     // naturally receive clicks where layers overlap; the layer
                     // list remains available for fully covered elements.
                     pointerEvents: "auto",
-                    ...(id !== "image" && id !== "cta" ? {
+                    ...(id !== "image" ? {
                       alignItems: contentAlignment === "left" ? "flex-start" : contentAlignment === "center" ? "center" : "flex-end",
                       textAlign: contentAlignment,
                     } : {}),
                   }}
                   onPointerDown={(event) => beginGesture(event, id, "move")}
                   onClick={() => setSelectedLayer(id)}
+                  onDoubleClick={() => {
+                    if (id !== "image") setEditingTextLayer(id);
+                  }}
                 >
                   {renderLayerContent(id)}
                   {isSelected && <button type="button" className="banner-editor-resize-handle" aria-label={`Resize ${layerNames[id]}`} onPointerDown={(event) => beginGesture(event, id, "resize")} />}
@@ -287,7 +485,9 @@ export function BannerPreviewEditor({
         {isHero
           ? <div className="banner-device-below"><span /><span /><span /></div>
           : <div className="banner-device-below banner-device-below--card"><span /><span /></div>}
-        <div className="banner-device-note">{placement} · Preview is scaled to the selected device</div>
+        <div className="banner-device-note">{placement} · Preview is scaled to the selected device · Double-click text to edit</div>
+      </div>
+      )}
       </div>
 
       <section className="banner-layer-panel" aria-label="Banner layers">

@@ -4,6 +4,7 @@ import { AlertTriangle, Apple, CheckCircle2, ExternalLink, Smartphone } from "lu
 import { useEffect, useState } from "react";
 import type { Platform } from "../types";
 import { Modal, ToggleSwitch } from "../../shared/components/ui";
+import { DirectReleasesPanel } from "./direct-releases-panel";
 
 interface UpdatePolicy {
   latestVersion: string;
@@ -160,6 +161,7 @@ export function AppUpdatesPanel({ onToast, onAudit }: { onToast: (message: strin
   };
 
   return <div className="space-y-4">
+    <DirectReleasesPanel />
     <div className="notice"><AlertTriangle size={14} /><span>Policies are loaded from and saved to the backend. Required updates apply only after their scheduled time; use the store link for the published release.</span></div>
     {loadError && <div className="notice" role="alert"><AlertTriangle size={14} /><span>{loadError} No settings were changed. Reload this section after connectivity is restored.</span></div>}
     {loading && <p className="card-note" role="status">Loading release policies…</p>}

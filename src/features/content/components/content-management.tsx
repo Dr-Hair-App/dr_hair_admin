@@ -171,6 +171,13 @@ function mapSavedBanner(item: Record<string, unknown>): BannerContentItem {
     placement: metadata.bannerPlacement === "Home card" ? "Home card" : "Home hero",
     platforms: Array.isArray(metadata.platforms) ? metadata.platforms as BannerContentItem["platforms"] : undefined,
     backgroundColor: typeof metadata.backgroundColor === "string" ? metadata.backgroundColor : "#fff7ed",
+    backgroundType: metadata.backgroundType === "linear" || metadata.backgroundType === "radial" ? metadata.backgroundType : "solid",
+    backgroundColorEnd: typeof metadata.backgroundColorEnd === "string" && /^#[0-9A-Fa-f]{6}$/.test(metadata.backgroundColorEnd) ? metadata.backgroundColorEnd : "#fde68a",
+    gradientAngle: typeof metadata.gradientAngle === "number" && Number.isFinite(metadata.gradientAngle) ? Math.max(0, Math.min(360, metadata.gradientAngle)) : 135,
+    gradientStopStart: typeof metadata.gradientStopStart === "number" && Number.isFinite(metadata.gradientStopStart) ? Math.max(0, Math.min(100, metadata.gradientStopStart)) : 0,
+    gradientStopEnd: typeof metadata.gradientStopEnd === "number" && Number.isFinite(metadata.gradientStopEnd) ? Math.max(0, Math.min(100, metadata.gradientStopEnd)) : 100,
+    gradientCenterX: typeof metadata.gradientCenterX === "number" && Number.isFinite(metadata.gradientCenterX) ? Math.max(0, Math.min(100, metadata.gradientCenterX)) : 50,
+    gradientCenterY: typeof metadata.gradientCenterY === "number" && Number.isFinite(metadata.gradientCenterY) ? Math.max(0, Math.min(100, metadata.gradientCenterY)) : 50,
     contentAlignment: metadata.contentAlignment === "center" || metadata.contentAlignment === "right" ? metadata.contentAlignment : "left",
     ctaPosition: ["below_text", "bottom_left", "bottom_center", "bottom_right", "custom"].includes(String(metadata.ctaPosition)) ? metadata.ctaPosition as BannerContentItem["ctaPosition"] : "below_text",
     sortOrder: Number(item.sortOrder || 0),
@@ -179,6 +186,13 @@ function mapSavedBanner(item: Record<string, unknown>): BannerContentItem {
     titleColor: typeof metadata.titleColor === "string" && /^#[0-9A-Fa-f]{6}$/.test(metadata.titleColor) ? metadata.titleColor : metadata.bannerPlacement === "Home card" ? "#ffffff" : "#19375e",
     titleAccentText: typeof metadata.titleAccentText === "string" ? metadata.titleAccentText : "",
     titleAccentColor: typeof metadata.titleAccentColor === "string" && /^#[0-9A-Fa-f]{6}$/.test(metadata.titleAccentColor) ? metadata.titleAccentColor : "#0b8980",
+    subtitleColor: typeof metadata.subtitleColor === "string" && /^#[0-9A-Fa-f]{6}$/.test(metadata.subtitleColor) ? metadata.subtitleColor : metadata.bannerPlacement === "Home card" ? "#ffffff" : "#465a70",
+    badgeColor: typeof metadata.badgeColor === "string" && /^#[0-9A-Fa-f]{6}$/.test(metadata.badgeColor) ? metadata.badgeColor : "#ffffff",
+    badgeTextColor: typeof metadata.badgeTextColor === "string" && /^#[0-9A-Fa-f]{6}$/.test(metadata.badgeTextColor) ? metadata.badgeTextColor : "#1d5661",
+    ctaColor: typeof metadata.ctaColor === "string" && /^#[0-9A-Fa-f]{6}$/.test(metadata.ctaColor) ? metadata.ctaColor : "#1a365d",
+    ctaTextColor: typeof metadata.ctaTextColor === "string" && /^#[0-9A-Fa-f]{6}$/.test(metadata.ctaTextColor) ? metadata.ctaTextColor : "#ffffff",
+    secondaryCtaLabel: typeof metadata.secondaryCtaLabel === "string" ? metadata.secondaryCtaLabel : "",
+    secondaryActionUrl: typeof metadata.secondaryActionUrl === "string" ? metadata.secondaryActionUrl : "",
     layers: normalizeBannerLayers(metadata.layers, metadata.bannerPlacement === "Home card" ? "Home card" : "Home hero"),
     status: mappedStatus,
     updated: item.updated_at ? new Date(String(item.updated_at)).toLocaleDateString("en-IN") : "Saved",
@@ -449,16 +463,30 @@ export function ContentManagement({
   const [formPlacement, setFormPlacement] = useState<"Home hero" | "Home card">("Home hero");
   const [formPlatforms, setFormPlatforms] = useState<("web" | "android" | "ios")[]>(["web", "android", "ios"]);
   const [formBackgroundColor, setFormBackgroundColor] = useState("#fff7ed");
+  const [formBackgroundType, setFormBackgroundType] = useState<"solid" | "linear" | "radial">("solid");
+  const [formBackgroundColorEnd, setFormBackgroundColorEnd] = useState("#fde68a");
+  const [formGradientAngle, setFormGradientAngle] = useState(135);
+  const [formGradientStopStart, setFormGradientStopStart] = useState(0);
+  const [formGradientStopEnd, setFormGradientStopEnd] = useState(100);
+  const [formGradientCenterX, setFormGradientCenterX] = useState(50);
+  const [formGradientCenterY, setFormGradientCenterY] = useState(50);
   const [formContentAlignment, setFormContentAlignment] = useState<"left" | "center" | "right">("left");
   const [formCtaPosition, setFormCtaPosition] = useState<"below_text" | "bottom_left" | "bottom_center" | "bottom_right" | "custom">("below_text");
   const [formRichTextTitle, setFormRichTextTitle] = useState(false);
   const [formTitleColor, setFormTitleColor] = useState("#19375e");
   const [formTitleAccentText, setFormTitleAccentText] = useState("");
   const [formTitleAccentColor, setFormTitleAccentColor] = useState("#0b8980");
+  const [formSubtitleColor, setFormSubtitleColor] = useState("#465a70");
+  const [formBadgeColor, setFormBadgeColor] = useState("#ffffff");
+  const [formBadgeTextColor, setFormBadgeTextColor] = useState("#1d5661");
+  const [formCtaColor, setFormCtaColor] = useState("#1a365d");
+  const [formCtaTextColor, setFormCtaTextColor] = useState("#ffffff");
+  const [formSecondaryCtaLabel, setFormSecondaryCtaLabel] = useState("");
+  const [formSecondaryActionUrl, setFormSecondaryActionUrl] = useState("");
   const [formSortOrder, setFormSortOrder] = useState(0);
   const [formBannerLayers, setFormBannerLayers] = useState(() => createDefaultBannerLayers("Home hero"));
   const [formBannerHeightPercent, setFormBannerHeightPercent] = useState(34);
-  const [previewDevice, setPreviewDevice] = useState<"mobile" | "tablet">("mobile");
+  const [previewDevice, setPreviewDevice] = useState<"mobile" | "tablet" | "web">("mobile");
   const [reviewConsentConfirmed, setReviewConsentConfirmed] = useState(false);
 
   const showFormError = (field: string, controlId: string, message: string) => {
@@ -671,19 +699,33 @@ export function ContentManagement({
     setFormSecondaryText("");
     setFormDetailTag("");
     setFormRating(5);
-    setFormStatus("Draft");
+    setFormStatus(scope === "home" && canPublish ? "Published" : "Draft");
     setFormTargetRoute("/hair-test");
     setFormOfferCode("");
     setFormStartsAt("");
     setFormEndsAt("");
     setFormPlacement("Home hero");
     setFormBackgroundColor("#fff7ed");
+    setFormBackgroundType("solid");
+    setFormBackgroundColorEnd("#fde68a");
+    setFormGradientAngle(135);
+    setFormGradientStopStart(0);
+    setFormGradientStopEnd(100);
+    setFormGradientCenterX(50);
+    setFormGradientCenterY(50);
     setFormContentAlignment("left");
     setFormCtaPosition("below_text");
     setFormRichTextTitle(false);
     setFormTitleColor("#19375e");
     setFormTitleAccentText("");
     setFormTitleAccentColor("#0b8980");
+    setFormSubtitleColor("#465a70");
+    setFormBadgeColor("#ffffff");
+    setFormBadgeTextColor("#1d5661");
+    setFormCtaColor("#1a365d");
+    setFormCtaTextColor("#ffffff");
+    setFormSecondaryCtaLabel("");
+    setFormSecondaryActionUrl("");
     setFormSortOrder(0);
     setFormBannerLayers(createDefaultBannerLayers("Home hero"));
     setFormBannerHeightPercent(34);
@@ -736,12 +778,26 @@ export function ContentManagement({
       setFormPlacement(b.placement ?? "Home hero");
       setFormPlatforms(b.platforms ?? ["web", "android", "ios"]);
       setFormBackgroundColor(b.backgroundColor ?? "#fff7ed");
+      setFormBackgroundType(b.backgroundType ?? "solid");
+      setFormBackgroundColorEnd(b.backgroundColorEnd ?? "#fde68a");
+      setFormGradientAngle(b.gradientAngle ?? 135);
+      setFormGradientStopStart(b.gradientStopStart ?? 0);
+      setFormGradientStopEnd(b.gradientStopEnd ?? 100);
+      setFormGradientCenterX(b.gradientCenterX ?? 50);
+      setFormGradientCenterY(b.gradientCenterY ?? 50);
       setFormContentAlignment(b.contentAlignment ?? "left");
       setFormCtaPosition(b.ctaPosition ?? "below_text");
       setFormRichTextTitle(b.richTextTitle ?? false);
       setFormTitleColor(b.titleColor ?? (b.placement === "Home card" ? "#ffffff" : "#19375e"));
       setFormTitleAccentText(b.titleAccentText ?? "");
       setFormTitleAccentColor(b.titleAccentColor ?? "#0b8980");
+      setFormSubtitleColor(b.subtitleColor ?? (b.placement === "Home card" ? "#ffffff" : "#465a70"));
+      setFormBadgeColor(b.badgeColor ?? "#ffffff");
+      setFormBadgeTextColor(b.badgeTextColor ?? "#1d5661");
+      setFormCtaColor(b.ctaColor ?? "#1a365d");
+      setFormCtaTextColor(b.ctaTextColor ?? "#ffffff");
+      setFormSecondaryCtaLabel(b.secondaryCtaLabel ?? "");
+      setFormSecondaryActionUrl(b.secondaryActionUrl ?? "");
       setFormSortOrder(b.sortOrder ?? 0);
       setFormBannerLayers(b.layers ?? createDefaultBannerLayers(b.placement ?? "Home hero"));
       setFormBannerHeightPercent(b.heightPercent ?? (b.placement === "Home card" ? 26 : 34));
@@ -997,12 +1053,26 @@ export function ContentManagement({
             startsAt: formStartsAt,
             endsAt: formEndsAt,
             backgroundColor: formBackgroundColor,
+            backgroundType: formBackgroundType,
+            backgroundColorEnd: formBackgroundColorEnd,
+            gradientAngle: formGradientAngle,
+            gradientStopStart: formGradientStopStart,
+            gradientStopEnd: formGradientStopEnd,
+            gradientCenterX: formGradientCenterX,
+            gradientCenterY: formGradientCenterY,
             contentAlignment: formContentAlignment,
             ctaPosition: formCtaPosition,
             richTextTitle: formRichTextTitle,
             titleColor: formTitleColor,
             titleAccentText: formTitleAccentText.trim(),
             titleAccentColor: formTitleAccentColor,
+            subtitleColor: formSubtitleColor,
+            badgeColor: formBadgeColor,
+            badgeTextColor: formBadgeTextColor,
+            ctaColor: formCtaColor,
+            ctaTextColor: formCtaTextColor,
+            secondaryCtaLabel: formSecondaryCtaLabel.trim(),
+            secondaryActionUrl: formSecondaryActionUrl.trim(),
             heightPercent: formBannerHeightPercent,
             mediaAssets: formMediaAssets || null,
             layers: formBannerLayers,
@@ -1217,7 +1287,7 @@ export function ContentManagement({
                 <span>{isRefreshingVideos ? "Syncing…" : "↻ Refresh"}</span>
               </button>
             )}
-            {activeTab !== "videos" && (
+            {activeTab !== "videos" && scope !== "home" && (
               <button
                 type="button"
                 className="button button-secondary text-xs flex items-center gap-1.5"
@@ -1228,13 +1298,13 @@ export function ContentManagement({
                 <span>{isRefreshingManagedContent || managedContentLoading ? "Syncing…" : "↻ Refresh"}</span>
               </button>
             )}
-            <button
+            {scope !== "home" && <button
               className="button button-secondary text-xs flex items-center gap-1.5"
               onClick={() => canEdit && setIsCategoryModalOpen(true)}
             >
               <FolderPlus size={14} />
               <span>Add Category</span>
-            </button>
+            </button>}
             <button
               className="button button-primary text-xs flex items-center gap-1.5"
               onClick={openCreateModal}
@@ -1245,17 +1315,17 @@ export function ContentManagement({
                   ? "Add YouTube Video"
                   : activeTab === "reviews"
                     ? "Add Patient Review"
-                    : "Create Banner"}
+                : "Add Banner"}
               </span>
             </button>
           </div>
         ) : undefined}
       />}
 
-      <div className="notice" style={{ marginBottom: 15 }}>
+      {scope !== "home" && <div className="notice" style={{ marginBottom: 15 }}>
         <Eye size={14} />
         <span>This workspace is for public Dr. Hair app media and approved stories. Keep private patient files in Patients → Documents or Hair tests & reports, and confirm a patient release before publishing a testimonial.</span>
-      </div>
+      </div>}
       {scope === "content" && videoLoadError && <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900" role="status">Saved videos could not refresh from the API: {videoLoadError}</div>}
       {managedContentError && <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-900" role="alert"><span>Saved {activeTab === "reviews" ? "patient stories" : "app content"} could not load: {managedContentError}</span><button type="button" className="button button-secondary button-small" onClick={() => void refreshManagedContent()} disabled={isRefreshingManagedContent}>Try again</button></div>}
       {managedContentLoading && activeTab !== "videos" && <div className="mb-4 rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-500" role="status">Loading saved {activeTab === "reviews" ? "patient stories" : "home banners"}…</div>}
@@ -1271,7 +1341,7 @@ export function ContentManagement({
             )}
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2">
-            {activeTab !== "videos" && (
+            {activeTab !== "videos" && scope !== "home" && (
               <Button
                 type="button"
                 variant="secondary"
@@ -1284,7 +1354,7 @@ export function ContentManagement({
                 Refresh
               </Button>
             )}
-            {canEdit && (
+            {canEdit && scope !== "home" && (
               <Button
                 type="button"
                 variant="secondary"
@@ -1303,7 +1373,7 @@ export function ContentManagement({
                 onClick={openCreateModal}
                 icon={<Plus size={13} />}
               >
-                {activeTab === "videos" ? "Add YouTube video" : activeTab === "reviews" ? "Add patient story" : "Create banner"}
+                {activeTab === "videos" ? "Add YouTube video" : activeTab === "reviews" ? "Add patient story" : "Add banner"}
               </Button>
             )}
           </div>
@@ -1380,7 +1450,7 @@ export function ContentManagement({
       </div>
 
       {/* Category filters */}
-      <div className="mb-3">
+      {scope !== "home" && <div className="mb-3">
         {/* Category Filters */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-thin text-xs" role="group" aria-label="Filter by category">
           <span className="text-slate-400 font-medium text-[11px] mr-1">Category:</span>
@@ -1416,7 +1486,7 @@ export function ContentManagement({
           </button>
         </div>
 
-      </div>
+      </div>}
 
       <TableToolbar
         value={query}
@@ -2098,7 +2168,7 @@ export function ContentManagement({
               ? "Provide a YouTube video or Shorts link, configure category, and publish directly to the mobile app library."
               : "Upload media, configure category, and publish directly to the mobile app library."
           }
-          submitLabel={savingVideo ? "Saving…" : canPublish && formStatus === "Published" ? "Publish to App" : "Save Draft"}
+          submitLabel={savingVideo ? "Saving…" : activeTab === "banners" && scope === "home" ? "Save banner" : canPublish && formStatus === "Published" ? "Publish to App" : "Save Draft"}
           submitDisabled={savingVideo || isUploadingFormMedia}
           onClose={() => setIsCreateModalOpen(false)}
           onSubmit={handleSaveContent}
@@ -2124,9 +2194,9 @@ export function ContentManagement({
                 onChange={(e) => { setFormTitle(e.target.value); clearFormError("title"); }}
               />
 
-              {/* Category and Status */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <FormSelect
+              {/* Categories do not apply to home banners. */}
+              <div className={`grid grid-cols-1 gap-3 ${scope === "home" ? "" : "sm:grid-cols-2"}`}>
+                {scope !== "home" && <FormSelect
                   id="content-category"
                   label={
                     <span className="flex w-full items-center justify-between gap-2">
@@ -2144,11 +2214,11 @@ export function ContentManagement({
                   onChange={(e) => setFormCategory(e.target.value)}
                   placeholder="No category selected"
                   options={categoryOptions.map((cat) => ({ value: cat, label: cat }))}
-                />
+                />}
 
                 <FormSelect
                   id="content-publishing-status"
-                  label="Publishing Status"
+                  label={scope === "home" ? "Banner status" : "Publishing Status"}
                   value={formStatus}
                   onChange={(e) => setFormStatus(e.target.value as Status)}
                   options={[
@@ -2400,10 +2470,10 @@ export function ContentManagement({
                   <div className="space-y-2">
                     <p className="mb-1 block text-slate-600 font-medium">Banner layout</p>
                     <div className="grid grid-cols-2 gap-2" role="group" aria-label="Banner layout">
-                      <button type="button" data-testid="banner-layout-hero" aria-pressed={formPlacement === "Home hero"} onClick={() => { setFormPlacement("Home hero"); setFormBannerLayers(createDefaultBannerLayers("Home hero")); setFormBannerHeightPercent(34); setFormCtaPosition("below_text"); setFormTitleColor("#19375e"); }} className={`banner-layout-choice${formPlacement === "Home hero" ? " is-selected" : ""}`}>
+                      <button type="button" data-testid="banner-layout-hero" aria-pressed={formPlacement === "Home hero"} onClick={() => { setFormPlacement("Home hero"); setFormBannerLayers(createDefaultBannerLayers("Home hero")); setFormBannerHeightPercent(34); setFormCtaPosition("below_text"); setFormTitleColor("#19375e"); setFormSubtitleColor("#465a70"); }} className={`banner-layout-choice${formPlacement === "Home hero" ? " is-selected" : ""}`}>
                         <span className="banner-layout-thumb banner-layout-thumb--hero"><i /><b /></span><span><strong>Hero banner</strong><small>Top of home screen</small></span>
                       </button>
-                      <button type="button" data-testid="banner-layout-card" aria-pressed={formPlacement === "Home card"} onClick={() => { setFormPlacement("Home card"); setFormBannerLayers(createDefaultBannerLayers("Home card")); setFormBannerHeightPercent(26); setFormCtaPosition("below_text"); setFormTitleColor("#ffffff"); }} className={`banner-layout-choice${formPlacement === "Home card" ? " is-selected" : ""}`}>
+                      <button type="button" data-testid="banner-layout-card" aria-pressed={formPlacement === "Home card"} onClick={() => { setFormPlacement("Home card"); setFormBannerLayers(createDefaultBannerLayers("Home card")); setFormBannerHeightPercent(26); setFormCtaPosition("below_text"); setFormTitleColor("#ffffff"); setFormSubtitleColor("#ffffff"); }} className={`banner-layout-choice${formPlacement === "Home card" ? " is-selected" : ""}`}>
                         <span className="banner-layout-thumb banner-layout-thumb--card"><i /><b /></span><span><strong>Standard banner</strong><small>Compact home card</small></span>
                       </button>
                     </div>
@@ -2450,13 +2520,60 @@ export function ContentManagement({
                         {(["left", "center", "right"] as const).map((alignment) => <button key={alignment} type="button" aria-pressed={formContentAlignment === alignment} onClick={() => setFormContentAlignment(alignment)} className={`px-2 py-2 text-xs capitalize ${formContentAlignment === alignment ? "bg-teal-700 font-semibold text-white" : "text-slate-600 hover:bg-slate-50"}`}>{alignment}</button>)}
                       </div>
                     </div>
-                    <label className="block text-slate-600 font-medium">Background color
+                    <label className="block text-slate-600 font-medium">Background fill
+                      <div className="mt-1.5 grid grid-cols-3 overflow-hidden rounded-lg border border-slate-300 bg-white" role="group" aria-label="Background fill type">
+                        {(["solid", "linear", "radial"] as const).map((kind) => (
+                          <button
+                            key={kind}
+                            type="button"
+                            aria-pressed={formBackgroundType === kind}
+                            onClick={() => setFormBackgroundType(kind)}
+                            className={`px-2 py-2 text-xs capitalize ${formBackgroundType === kind ? "bg-teal-700 font-semibold text-white" : "text-slate-600 hover:bg-slate-50"}`}
+                          >
+                            {kind}
+                          </button>
+                        ))}
+                      </div>
+                    </label>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 sm:grid-cols-2">
+                    <label className="block text-slate-600 font-medium">{formBackgroundType === "solid" ? "Background color" : "Gradient start color"}
                       <span className="mt-1.5 flex h-[34px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-2">
                         <input aria-label="Banner background color" type="color" value={formBackgroundColor} onChange={(event) => setFormBackgroundColor(event.target.value)} className="h-7 w-9 cursor-pointer border-0 bg-transparent p-0" />
                         <input id="banner-background-color-text" aria-label="Banner background color hex" type="text" pattern="^#[0-9A-Fa-f]{6}$" maxLength={7} value={formBackgroundColor} onChange={(event) => { const value = event.target.value; if (/^#[0-9A-Fa-f]{0,6}$/.test(value)) setFormBackgroundColor(value); }} className="min-w-0 flex-1 border-0 p-0 text-xs uppercase outline-none" />
                       </span>
                       {formErrors.background && <span className="mt-1 block text-[11px] text-rose-700" role="alert">{formErrors.background}</span>}
                     </label>
+                    {formBackgroundType !== "solid" && (
+                      <>
+                        <label className="block text-slate-600 font-medium">Gradient end color
+                          <span className="mt-1.5 flex h-[34px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-2">
+                            <input aria-label="Gradient end color" type="color" value={formBackgroundColorEnd} onChange={(event) => setFormBackgroundColorEnd(event.target.value)} className="h-7 w-9 cursor-pointer border-0 bg-transparent p-0" />
+                            <input aria-label="Gradient end color hex" type="text" pattern="^#[0-9A-Fa-f]{6}$" maxLength={7} value={formBackgroundColorEnd} onChange={(event) => { const value = event.target.value; if (/^#[0-9A-Fa-f]{0,6}$/.test(value)) setFormBackgroundColorEnd(value); }} className="min-w-0 flex-1 border-0 p-0 text-xs uppercase outline-none" />
+                          </span>
+                        </label>
+                        <label className="block text-slate-600 font-medium">Start offset ({formGradientStopStart}%)
+                          <input aria-label="Gradient start offset" type="range" min={0} max={100} value={formGradientStopStart} onChange={(event) => setFormGradientStopStart(Number(event.target.value))} className="mt-2 w-full accent-teal-700" />
+                        </label>
+                        <label className="block text-slate-600 font-medium">End offset ({formGradientStopEnd}%)
+                          <input aria-label="Gradient end offset" type="range" min={0} max={100} value={formGradientStopEnd} onChange={(event) => setFormGradientStopEnd(Number(event.target.value))} className="mt-2 w-full accent-teal-700" />
+                        </label>
+                        {formBackgroundType === "linear" ? (
+                          <label className="block text-slate-600 font-medium sm:col-span-2">Linear angle ({formGradientAngle}°)
+                            <input aria-label="Gradient angle" type="range" min={0} max={360} value={formGradientAngle} onChange={(event) => setFormGradientAngle(Number(event.target.value))} className="mt-2 w-full accent-teal-700" />
+                          </label>
+                        ) : (
+                          <>
+                            <label className="block text-slate-600 font-medium">Radial center X ({formGradientCenterX}%)
+                              <input aria-label="Radial center X" type="range" min={0} max={100} value={formGradientCenterX} onChange={(event) => setFormGradientCenterX(Number(event.target.value))} className="mt-2 w-full accent-teal-700" />
+                            </label>
+                            <label className="block text-slate-600 font-medium">Radial center Y ({formGradientCenterY}%)
+                              <input aria-label="Radial center Y" type="range" min={0} max={100} value={formGradientCenterY} onChange={(event) => setFormGradientCenterY(Number(event.target.value))} className="mt-2 w-full accent-teal-700" />
+                            </label>
+                          </>
+                        )}
+                      </>
+                    )}
                   </div>
                   <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 sm:grid-cols-2">
                     <div>
@@ -2477,6 +2594,41 @@ export function ContentManagement({
                         <span className="mt-1.5 flex h-[36px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-2"><input aria-label="Title highlight color" type="color" value={formTitleAccentColor} onChange={(event) => setFormTitleAccentColor(event.target.value)} className="h-7 w-9 cursor-pointer border-0 bg-transparent p-0" /><span className="text-xs font-normal uppercase text-slate-500">{formTitleAccentColor}</span></span>
                       </label>
                     </>}
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 sm:grid-cols-2">
+                    <label className="block text-slate-600 font-medium">Subtitle color
+                      <span className="mt-1.5 flex h-[36px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-2"><input aria-label="Subtitle color" type="color" value={formSubtitleColor} onChange={(event) => setFormSubtitleColor(event.target.value)} className="h-7 w-9 cursor-pointer border-0 bg-transparent p-0" /><span className="text-xs font-normal uppercase text-slate-500">{formSubtitleColor}</span></span>
+                    </label>
+                    <label className="block text-slate-600 font-medium">CTA button color
+                      <span className="mt-1.5 flex h-[36px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-2"><input aria-label="CTA button color" type="color" value={formCtaColor} onChange={(event) => setFormCtaColor(event.target.value)} className="h-7 w-9 cursor-pointer border-0 bg-transparent p-0" /><span className="text-xs font-normal uppercase text-slate-500">{formCtaColor}</span></span>
+                    </label>
+                    <label className="block text-slate-600 font-medium">CTA text color
+                      <span className="mt-1.5 flex h-[36px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-2"><input aria-label="CTA text color" type="color" value={formCtaTextColor} onChange={(event) => setFormCtaTextColor(event.target.value)} className="h-7 w-9 cursor-pointer border-0 bg-transparent p-0" /><span className="text-xs font-normal uppercase text-slate-500">{formCtaTextColor}</span></span>
+                    </label>
+                    <label className="block text-slate-600 font-medium">Badge background
+                      <span className="mt-1.5 flex h-[36px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-2"><input aria-label="Badge background color" type="color" value={formBadgeColor} onChange={(event) => setFormBadgeColor(event.target.value)} className="h-7 w-9 cursor-pointer border-0 bg-transparent p-0" /><span className="text-xs font-normal uppercase text-slate-500">{formBadgeColor}</span></span>
+                    </label>
+                    <label className="block text-slate-600 font-medium sm:col-span-2">Badge text color
+                      <span className="mt-1.5 flex h-[36px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-2"><input aria-label="Badge text color" type="color" value={formBadgeTextColor} onChange={(event) => setFormBadgeTextColor(event.target.value)} className="h-7 w-9 cursor-pointer border-0 bg-transparent p-0" /><span className="text-xs font-normal uppercase text-slate-500">{formBadgeTextColor}</span></span>
+                    </label>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <FormInput
+                      id="banner-secondary-cta-text"
+                      type="text"
+                      label="Secondary CTA (Web optional)"
+                      placeholder="e.g. Shop Hair Care"
+                      value={formSecondaryCtaLabel}
+                      onChange={(e) => setFormSecondaryCtaLabel(e.target.value)}
+                    />
+                    <FormSelect
+                      id="banner-secondary-target-route"
+                      label="Secondary CTA destination"
+                      value={formSecondaryActionUrl}
+                      onChange={(e) => setFormSecondaryActionUrl(e.target.value)}
+                      placeholder="None"
+                      options={bannerRoutes.map((route) => ({ value: route.path, label: `${route.label} · ${route.path}` }))}
+                    />
                   </div>
                   <div>
                     <label htmlFor="banner-coupon-code" className="block text-slate-600 font-medium mb-1">Feature an existing coupon <span className="font-normal text-slate-400">(create and edit coupons in Commerce)</span></label>
@@ -2501,7 +2653,24 @@ export function ContentManagement({
               titleColor={formTitleColor}
               titleAccentText={formTitleAccentText}
               titleAccentColor={formTitleAccentColor}
+              subtitleColor={formSubtitleColor}
+              badgeColor={formBadgeColor}
+              badgeTextColor={formBadgeTextColor}
+              ctaColor={formCtaColor}
+              ctaTextColor={formCtaTextColor}
+              secondaryCtaLabel={formSecondaryCtaLabel}
               backgroundColor={formBackgroundColor}
+              backgroundType={formBackgroundType}
+              backgroundColorEnd={formBackgroundColorEnd}
+              gradientAngle={formGradientAngle}
+              gradientStopStart={formGradientStopStart}
+              gradientStopEnd={formGradientStopEnd}
+              gradientCenterX={formGradientCenterX}
+              gradientCenterY={formGradientCenterY}
+              onTitleChange={(value) => { setFormTitle(value); clearFormError("title"); }}
+              onSubtitleChange={setFormSecondaryText}
+              onBadgeChange={setFormCategory}
+              onCtaChange={setFormDetailTag}
               heightPercent={formBannerHeightPercent}
               onHeightPercentChange={setFormBannerHeightPercent}
               contentAlignment={formContentAlignment}
