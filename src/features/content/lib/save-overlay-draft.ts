@@ -1,3 +1,4 @@
+import { assertUnchangedItem, readHomeDraft, saveCheckedHomeDraft } from "./home-draft-transaction.ts";
 type OverlayDraftInput = {
   id?: string;
   type: "dialog" | "bottom_sheet";
@@ -9,21 +10,11 @@ type OverlayDraftInput = {
   metadata: Record<string, unknown>;
 };
 
-type LayoutResponse = {
-  message?: string;
-  data?: { draftRevision?: number; sections?: unknown[] };
-};
-
-async function readLayout(response: Response): Promise<NonNullable<LayoutResponse["data"]>> {
-  const body = await response.json() as LayoutResponse;
-  if (!response.ok || !body.data) throw new Error(body.message || "Home layout could not be saved.");
-  return body.data;
-}
-
 // Keep overlay edits in the shared home draft until the publishing action is used.
-export async function saveOverlayDraft(input: OverlayDraftInput) {
+export async function saveOverlayDraft(input: OverlayDraftInput, fingerprint?: string) {
   const base = "/api/admin/content/home/mobile_home";
-  const layout = await readLayout(await fetch(base, { cache: "no-store" }));
+  const layout = await readHomeDraft(await fetch(base, { cache: "no-store" }));
+  if (input.id) assertUnchangedItem(layout.sections, input.id, fingerprint);
   const id = input.id || `overlay-${crypto.randomUUID()}`;
   const section = {
     id: `sdui-${input.type}-${id}`,
@@ -47,13 +38,5 @@ export async function saveOverlayDraft(input: OverlayDraftInput) {
       throw new Error("Move this overlay to a separate section before changing its type.");
     }
   } else sections.push(section);
-  const preview = await readLayout(await fetch(`${base}/preview`, {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ sections }),
-  }));
-  if (!Array.isArray(preview.sections)) throw new Error("Home layout validation returned no sections.");
-  await readLayout(await fetch(`${base}/draft`, {
-    method: "PUT", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ expectedDraftRevision: layout.draftRevision ?? 0, sections: preview.sections }),
-  }));
+  await saveCheckedHomeDraft(base, sections, layout.draftRevision);
 }

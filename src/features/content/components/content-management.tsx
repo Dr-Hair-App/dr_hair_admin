@@ -46,6 +46,7 @@ import {
   createDefaultBannerLayers,
   normalizeBannerLayers,
 } from "./banner-preview-editor";
+import { homeItemFingerprint } from "../lib/home-draft-transaction";
 import { scheduleInput, scheduleValue, scheduleValid } from "../lib/sdui-schedule";
 import { saveOverlayDraft } from "../lib/save-overlay-draft";
 import { saveBannerDraft } from "../lib/save-banner-draft";
@@ -490,6 +491,7 @@ export function ContentManagement({
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [builderMode, setBuilderMode] = useState<"banner" | "dialog" | "bottom_sheet">("banner");
+  const openingFingerprint = useRef<string | undefined>(undefined);
   const originalOverlaySchedule = useRef<{ startsAt: string; endsAt: string } | null>(null);
   const [editingOverlayId, setEditingOverlayId] = useState<string | undefined>();
   const [overlayTrigger, setOverlayTrigger] = useState<"home_entry" | "app_event">("home_entry");
@@ -566,6 +568,33 @@ export function ContentManagement({
   const [formAnimationPreset, setFormAnimationPreset] = useState<"none" | "fade" | "slide_up" | "scale" | "fade_slide">("none");
   const [formAnimationDurationMs, setFormAnimationDurationMs] = useState(320);
   const [formAnimationDelayMs, setFormAnimationDelayMs] = useState(0);
+  const [discardRequested, setDiscardRequested] = useState(false);
+  const initialEditorSnapshot = useRef("");
+  const editorSnapshot = JSON.stringify([
+    builderMode, formTitle, formSecondaryText, formOverlayMessage, formMediaUrl,
+    formUploadFiles.map(file => [file.name, file.size, file.lastModified]), formDetailTag,
+    formTargetRoute, formStartsAt, formEndsAt, formPlacement, formPlatforms, formOfferCode,
+    formAppearance, formTextStyles, formBackgroundColor, formBackgroundType, formBackgroundColorEnd,
+    formGradientAngle, formGradientStopStart, formGradientStopEnd, formGradientCenterX, formGradientCenterY,
+    formTitleColor, formTitleAccentText, formTitleAccentColor, formSubtitleColor, formBadgeColor,
+    formBadgeTextColor, formCtaColor, formCtaTextColor, formSecondaryCtaLabel, formSecondaryActionUrl,
+    formSortOrder, formBannerLayers, formBannerHeightPercent, formContentAlignment, formCtaPosition,
+    formRichTextTitle, formAnimationPreset, formAnimationDurationMs, formAnimationDelayMs,
+    overlayTrigger, overlayEvent, overlayFrequency, overlayAudience, overlayDismissible,
+    hiddenOverlayLayers, overlayExtraLayers, sheetHeightPercent, overlayOrder, messageColor,
+  ]);
+  const latestEditorSnapshot = useRef(editorSnapshot);
+  latestEditorSnapshot.current = editorSnapshot;
+  useEffect(() => {
+    if (isCreateModalOpen) initialEditorSnapshot.current = latestEditorSnapshot.current;
+    else setDiscardRequested(false);
+  }, [isCreateModalOpen]);
+  const requestEditorClose = () => {
+    if (scope === "home" && activeTab === "banners" && latestEditorSnapshot.current !== initialEditorSnapshot.current) {
+      setDiscardRequested(true);
+    } else setIsCreateModalOpen(false);
+  };
+
   const [previewDevice, setPreviewDevice] = useState<"mobile" | "tablet" | "web">("mobile");
   const [reviewConsentConfirmed, setReviewConsentConfirmed] = useState(false);
 
@@ -778,6 +807,7 @@ export function ContentManagement({
 
   // Open Create Modal
   const openCreateModal = () => {
+    openingFingerprint.current = undefined;
     originalOverlaySchedule.current = null;
     setEditingOverlayId(undefined);
     setBuilderMode("banner");
@@ -849,6 +879,7 @@ export function ContentManagement({
 
   const openOverlayEditor = (item: EditableOverlay) => {
     openCreateModal();
+    openingFingerprint.current = homeItemFingerprint(item);
     setEditingOverlayId(item.id);
     setBuilderMode(item.type);
     setFormTitle(item.title);
@@ -942,8 +973,9 @@ export function ContentManagement({
       setFormDetailTag(b.ctaText);
       setFormTargetRoute(destinationFromRoute(b.targetRoute) ? b.targetRoute : "/hair-test");
       setFormOfferCode(b.featuredOfferCode ?? "");
-      setFormStartsAt(b.startsAt ?? "");
-      setFormEndsAt(b.endsAt ?? "");
+      originalOverlaySchedule.current = { startsAt: b.startsAt ?? "", endsAt: b.endsAt ?? "" };
+      setFormStartsAt(scheduleInput(b.startsAt ?? ""));
+      setFormEndsAt(scheduleInput(b.endsAt ?? ""));
       setFormPlacement(b.placement ?? "Home hero");
       setFormPlatforms(b.platforms ?? ["web", "android", "ios"]);
       setFormAppearance(normalizeBannerAppearance(b.appearance));
@@ -1038,7 +1070,7 @@ export function ContentManagement({
         showFormError("route", "banner-target-route", "Choose a destination that exists in the Dr. Hair app.");
         return;
       }
-      if (formStartsAt && formEndsAt && formEndsAt < formStartsAt) {
+      if (!scheduleValid(scheduleValue(formStartsAt, originalOverlaySchedule.current?.startsAt), scheduleValue(formEndsAt, originalOverlaySchedule.current?.endsAt))) {
         showFormError("date", "banner-ends-at", "The banner end date must be after its start date.");
         return;
       }
@@ -1137,7 +1169,7 @@ export function ContentManagement({
             dismissible: overlayDismissible,
             animation: { preset: formAnimationPreset, durationMs: formAnimationDurationMs, delayMs: formAnimationDelayMs },
           },
-        });
+        }, openingFingerprint.current);
         setIsCreateModalOpen(false);
         setLayoutRefresh((value) => value + 1);
         clearPendingImageUpload();
@@ -1317,8 +1349,8 @@ export function ContentManagement({
             bannerPlacement: formPlacement,
             platforms: formPlatforms,
             featuredOfferCode: formOfferCode || "",
-            startsAt: formStartsAt,
-            endsAt: formEndsAt,
+            startsAt: scheduleValue(formStartsAt, originalOverlaySchedule.current?.startsAt),
+            endsAt: scheduleValue(formEndsAt, originalOverlaySchedule.current?.endsAt),
             appearance: formAppearance,
             typography: formTextStyles,
             backgroundColor: formBackgroundColor,
@@ -1359,7 +1391,7 @@ export function ContentManagement({
             type: "banner", title: payload.title, subtitle: payload.subtitle,
             imageUrl, actionUrl: payload.actionUrl,
             sortOrder: payload.sortOrder, metadata: { ...payload.metadata, ...(uploaded?.mediaAssets ? { mediaAssets: uploaded.mediaAssets } : {}) },
-          }, formPlacement === "Home card" ? "home-cards" : "home-banners");
+          }, formPlacement === "Home card" ? "home-cards" : "home-banners", openingFingerprint.current);
           setIsCreateModalOpen(false);
           setLayoutRefresh((value) => value + 1);
           clearPendingImageUpload();
@@ -1615,7 +1647,7 @@ export function ContentManagement({
         <span>This workspace is for public Dr. Hair app media and approved stories. Keep private patient files in Patients → Documents or Hair tests & reports, and confirm a patient release before publishing a testimonial.</span>
       </div>}
       {scope === "home" && <HomeLayoutPublishingPanel key={layoutRefresh} canEdit={canEdit} canPublish={canPublish} onToast={onToast} onEditOverlay={openOverlayEditor}
-        onEditBanner={(item) => openEditModal(mapSavedBanner({ ...item, status: "draft" }))} />}
+        onEditBanner={(item) => { openEditModal(mapSavedBanner({ ...item, status: "draft" })); openingFingerprint.current = homeItemFingerprint(item); }} />}
       {scope === "content" && videoLoadError && <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900" role="status">Saved videos could not refresh from the API: {videoLoadError}</div>}
       {managedContentError && <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-900" role="alert"><span>Saved {activeTab === "reviews" ? "patient stories" : "app content"} could not load: {managedContentError}</span><button type="button" className="button button-secondary button-small" onClick={() => void refreshManagedContent()} disabled={isRefreshingManagedContent}>Try again</button></div>}
       {managedContentLoading && activeTab !== "videos" && <div className="mb-4 rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-500" role="status">Loading saved {activeTab === "reviews" ? "patient stories" : "home banners"}…</div>}
@@ -2490,9 +2522,19 @@ export function ContentManagement({
           }
           submitLabel={savingVideo ? "Saving…" : activeTab === "banners" && scope === "home" ? builderMode === "banner" ? "Save banner" : "Save overlay draft" : canPublish && formStatus === "Published" ? "Publish to App" : "Save Draft"}
           submitDisabled={savingVideo || isUploadingFormMedia}
-          onClose={() => setIsCreateModalOpen(false)}
+          onClose={requestEditorClose}
           onSubmit={handleSaveContent}
         >
+          {discardRequested && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/40 p-4">
+            <section role="alertdialog" aria-modal="true" aria-labelledby="sdui-discard-title" className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-xl">
+              <h3 id="sdui-discard-title" className="text-base font-bold text-slate-900">Discard unsaved changes?</h3>
+              <p className="mt-2 text-sm text-slate-600">Your changes to this item have not been saved to the home draft.</p>
+              <div className="mt-4 flex justify-end gap-2">
+                <button type="button" autoFocus className="rounded-lg border border-slate-300 px-3 py-2 text-sm" onClick={() => setDiscardRequested(false)}>Keep editing</button>
+                <button type="button" className="rounded-lg bg-rose-700 px-3 py-2 text-sm font-semibold text-white" onClick={() => { setDiscardRequested(false); setIsCreateModalOpen(false); }}>Discard</button>
+              </div>
+            </section>
+          </div>}
           <div className="sdui-builder-content">
           <div className="banner-builder-layout">
             {activeTab === "banners" && builderMode === "banner" && (
@@ -2567,7 +2609,7 @@ export function ContentManagement({
                   setSelectedOverlayText("title");
                 }}
                 onSave={scope === "home" ? () => void handleSaveContent() : undefined}
-                onCancel={() => setIsCreateModalOpen(false)}
+                onCancel={requestEditorClose}
                 saveLabel={builderMode === "banner" ? "Save banner" : "Save overlay draft"}
                 saving={savingVideo || isUploadingFormMedia}
                 previewMode={builderMode}
@@ -3197,12 +3239,12 @@ export function ContentManagement({
 
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div>
-                        <label htmlFor="banner-starts-at" className="mb-1 block text-[11px] font-semibold text-slate-600">{builderMode === "banner" ? "Show from" : "Show from (UTC)"}</label>
-                        <input id="banner-starts-at" type={builderMode === "banner" ? "date" : "datetime-local"} step={1} className="w-full rounded-lg border border-slate-300 p-2 text-xs" value={formStartsAt} onChange={(e) => setFormStartsAt(e.target.value)} />
+                        <label htmlFor="banner-starts-at" className="mb-1 block text-[11px] font-semibold text-slate-600">Show from (UTC)</label>
+                        <input id="banner-starts-at" type="datetime-local" step={1} className="w-full rounded-lg border border-slate-300 p-2 text-xs" value={formStartsAt} onChange={(e) => setFormStartsAt(e.target.value)} />
                       </div>
                       <div>
-                        <label htmlFor="banner-ends-at" className="mb-1 block text-[11px] font-semibold text-slate-600">{builderMode === "banner" ? "Hide after" : "Hide at (UTC)"}</label>
-                        <input id="banner-ends-at" type={builderMode === "banner" ? "date" : "datetime-local"} step={1} aria-invalid={Boolean(formErrors.date)} aria-describedby={formErrors.date ? "banner-date-error" : undefined} className="w-full rounded-lg border border-slate-300 p-2 text-xs" value={formEndsAt} onChange={(e) => { setFormEndsAt(e.target.value); clearFormError("date"); }} />
+                        <label htmlFor="banner-ends-at" className="mb-1 block text-[11px] font-semibold text-slate-600">Hide at (UTC)</label>
+                        <input id="banner-ends-at" type="datetime-local" step={1} aria-invalid={Boolean(formErrors.date)} aria-describedby={formErrors.date ? "banner-date-error" : undefined} className="w-full rounded-lg border border-slate-300 p-2 text-xs" value={formEndsAt} onChange={(e) => { setFormEndsAt(e.target.value); clearFormError("date"); }} />
                         {formErrors.date && <p id="banner-date-error" className="mt-1 text-[11px] text-rose-700" role="alert">{formErrors.date}</p>}
                       </div>
                     </div>

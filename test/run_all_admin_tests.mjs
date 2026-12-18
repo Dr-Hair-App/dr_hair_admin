@@ -10,6 +10,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const testFiles = [
   'test/sdui_overlay_draft.test.mjs',
+  'test/sdui_transaction_schedule.test.mjs',
   'test/sdui_banner_draft.test.mjs',
   'test/sdui_shared_editor.test.mjs',
   'test/smart_image_upload.test.mjs',
