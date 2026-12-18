@@ -6,7 +6,8 @@ test("banner draft preserves other sections and never publishes", async (t) => {
   const calls = [];
   t.mock.method(globalThis, "fetch", async (url, options = {}) => {
     calls.push({ url, options });
-    if (url.endsWith("/draft") || url.endsWith("/preview")) return Response.json({ data: {} });
+    if (url.endsWith("/preview")) return Response.json({ data: { sections: JSON.parse(options.body).sections } });
+    if (url.endsWith("/draft")) return Response.json({ data: {} });
     return Response.json({ data: { draftRevision: 3, sections: [
       { id: "home-banners", type: "banner", items: [{ id: "b1", title: "Old" }] },
       { id: "dialog", type: "dialog", items: [{ id: "d1" }] },

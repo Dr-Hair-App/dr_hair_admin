@@ -240,6 +240,19 @@ async function newAdminPage(pageName, { failNotificationHistoryOnce = false, fai
 }
 
 describe("Admin audit UI regressions (mocked API only)", () => {
+  it("keeps overlay layer controls clickable on narrow screens", async (t) => {
+    if (!browser) return t.skip("Browser could not start.");
+    const { context, page } = await newAdminPage("/content");
+    try {
+      await page.setViewportSize({ width: 390, height: 800 });
+      await page.getByRole("tab", { name: "Home screen" }).click();
+      await page.getByRole("button", { name: "Create SDUI" }).click();
+      for (const mode of ["Dialog", "Bottom sheet"]) {
+        await page.getByRole("tab", { name: mode, exact: true }).click();
+        await page.locator(".sdui-overlay-rail").getByRole("button", { name: "Title", exact: true }).click({ timeout: 3000 });
+      }
+    } finally { await context.close(); }
+  });
   it("opens the image picker when selecting an image layer", async (t) => {
     if (!browser) return t.skip("Browser could not start.");
     const { context, page } = await newAdminPage("/content");

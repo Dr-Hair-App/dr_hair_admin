@@ -67,6 +67,14 @@ export function FigmaColorControl({ label, value, onChange, id }: {
         onPointerMove={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) pick(event); }}>
         <i style={{ left: `${hsv[1] * 100}%`, top: `${(1 - hsv[2]) * 100}%` }} />
       </div>
+      <label className="block text-xs">Saturation
+        <input type="range" min={0} max={100} aria-label="Saturation" value={Math.round(hsv[1] * 100)}
+          onChange={(event) => update([hsv[0], Number(event.target.value) / 100, hsv[2]])} />
+      </label>
+      <label className="block text-xs">Brightness
+        <input type="range" min={0} max={100} aria-label="Brightness" value={Math.round(hsv[2] * 100)}
+          onChange={(event) => update([hsv[0], hsv[1], Number(event.target.value) / 100])} />
+      </label>
       <input className="figma-hue" type="range" aria-label="Hue" min={0} max={359} value={Math.round(hsv[0])} onChange={(event) => update([Number(event.target.value), hsv[1], hsv[2]])} />
       <div className="figma-picker-value"><span style={{ background: hsvToHex(...hsv) }} /><code>{hsvToHex(...hsv).toUpperCase()}</code></div>
     </div>, document.body)}

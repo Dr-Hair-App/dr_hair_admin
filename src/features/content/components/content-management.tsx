@@ -46,6 +46,7 @@ import {
   createDefaultBannerLayers,
   normalizeBannerLayers,
 } from "./banner-preview-editor";
+import { scheduleInput, scheduleValue, scheduleValid } from "../lib/sdui-schedule";
 import { saveOverlayDraft } from "../lib/save-overlay-draft";
 import { saveBannerDraft } from "../lib/save-banner-draft";
 import { uploadHomeImage } from "../lib/upload-home-image";
@@ -489,6 +490,7 @@ export function ContentManagement({
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [builderMode, setBuilderMode] = useState<"banner" | "dialog" | "bottom_sheet">("banner");
+  const originalOverlaySchedule = useRef<{ startsAt: string; endsAt: string } | null>(null);
   const [editingOverlayId, setEditingOverlayId] = useState<string | undefined>();
   const [overlayTrigger, setOverlayTrigger] = useState<"home_entry" | "app_event">("home_entry");
   const [overlayEvent, setOverlayEvent] = useState("");
@@ -776,6 +778,7 @@ export function ContentManagement({
 
   // Open Create Modal
   const openCreateModal = () => {
+    originalOverlaySchedule.current = null;
     setEditingOverlayId(undefined);
     setBuilderMode("banner");
     setOverlayTrigger("home_entry");
@@ -885,8 +888,9 @@ export function ContentManagement({
     );
     setOverlayDismissible(meta.dismissible !== false);
     setFormPlatforms(Array.isArray(meta.platforms) ? meta.platforms.filter((p): p is "android" | "ios" | "web" => p === "android" || p === "ios" || p === "web") : ["android", "ios"]);
-    setFormStartsAt(String(meta.startsAt ?? "").slice(0, 10));
-    setFormEndsAt(String(meta.endsAt ?? "").slice(0, 10));
+    originalOverlaySchedule.current = { startsAt: String(meta.startsAt ?? ""), endsAt: String(meta.endsAt ?? "") };
+    setFormStartsAt(scheduleInput(String(meta.startsAt ?? "")));
+    setFormEndsAt(scheduleInput(String(meta.endsAt ?? "")));
     setFormAppearance(normalizeBannerAppearance(meta.appearance));
     if (/^#[0-9a-f]{6}$/i.test(String(meta.backgroundColor))) setFormBackgroundColor(String(meta.backgroundColor));
     if (/^#[0-9a-f]{6}$/i.test(String(meta.textColor))) setFormTitleColor(String(meta.textColor));
@@ -897,6 +901,7 @@ export function ContentManagement({
 
   // Open Edit Modal
   const openEditModal = (item: VideoContentItem | ReviewContentItem | BannerContentItem) => {
+    originalOverlaySchedule.current = null;
     setEditingOverlayId(undefined);
     if (!canEdit || (!canPublish && item.status === "Published")) {
       onToast("Published app content is locked for this editor. Ask Dr. Jai Bansal to make a publishable revision.");
@@ -1095,16 +1100,16 @@ export function ContentManagement({
       if (formTargetRoute && formDetailTag.trim() && !/^\/(?:hair-test|products(?:\/[a-zA-Z0-9_-][a-zA-Z0-9._-]{0,127})?|videos|reviews|clinic-appointment|wallet|referrals|orders|notifications)$/.test(formTargetRoute)) {
         onToast("Choose a supported overlay destination."); return;
       }
-      if (!overlayPlatforms.length) { onToast("Choose at least one platform for an overlay."); return; }
+      if (!overlayPlatforms.length) { showFormError("overlayPlatforms", "banner-platform-android", "Choose at least one platform for an overlay."); return; }
       for (const [id, layer] of Object.entries(overlayExtraLayers)) {
         if (!id.startsWith("extra") || !layer.kind || !layer.visible) continue;
         if (layer.kind === "image" && !isSafeLayerImageUrl(layer.src)) { onToast("Choose an image for each image layer."); return; }
         if (layer.kind === "text" && !layer.text?.trim()) { onToast("Enter text for each text layer."); return; }
       }
       if (overlayTrigger === "app_event" && !/^[a-z][a-z0-9_.-]{1,63}$/.test(overlayEvent.trim())) {
-        onToast("Enter a valid app event key."); return;
+        showFormError("overlayEvent", "overlay-event-key", "Enter a valid app event key."); return;
       }
-      if (formStartsAt && formEndsAt && formEndsAt <= formStartsAt) { onToast("End time must be after start time."); return; }
+      if (!scheduleValid(scheduleValue(formStartsAt, originalOverlaySchedule.current?.startsAt), scheduleValue(formEndsAt, originalOverlaySchedule.current?.endsAt))) { showFormError("date", "banner-ends-at", "End time must be after the start time."); return; }
       if (![formBackgroundColor, formTitleColor, formCtaTextColor].every((color) => /^#[0-9a-fA-F]{6}$/.test(color))) {
         onToast("Enter valid six-digit colors."); return;
       }
@@ -1119,7 +1124,8 @@ export function ContentManagement({
             ctaText: formDetailTag.trim() || "Continue", triggerType: overlayTrigger,
             ...(overlayTrigger === "app_event" ? { triggerValue: overlayEvent.trim() } : {}),
             frequencyCap: overlayFrequency, targetAudience: overlayAudience, platforms: overlayPlatforms,
-            startsAt: formStartsAt, endsAt: formEndsAt,
+            startsAt: scheduleValue(formStartsAt, originalOverlaySchedule.current?.startsAt),
+            endsAt: scheduleValue(formEndsAt, originalOverlaySchedule.current?.endsAt),
             backgroundColor: formBackgroundColor, textColor: formTitleColor, typography: formTextStyles, hiddenLayers: hiddenOverlayLayers,
             subtitleColor: formSubtitleColor, messageColor, layerOrder: overlayOrder,
             appearance: formAppearance, backgroundType: formBackgroundType, backgroundColorEnd: formBackgroundColorEnd,
@@ -3134,11 +3140,12 @@ export function ContentManagement({
                       <div className="flex flex-wrap gap-4">
                         {(["web", "android", "ios"] as const).filter((platform) => builderMode === "banner" || platform !== "web").map((platform) => (
                           <label key={platform} className="flex items-center gap-2 text-xs text-slate-700">
-                            <input id={`banner-platform-${platform}`} type="checkbox" checked={formPlatforms.includes(platform)} onChange={(event) => { clearFormError("platforms"); setFormPlatforms((current) => event.target.checked ? [...current, platform] : current.filter((value) => value !== platform)); }} />
+                            <input id={`banner-platform-${platform}`} type="checkbox" checked={formPlatforms.includes(platform)} onChange={(event) => { clearFormError("platforms"); clearFormError("overlayPlatforms"); setFormPlatforms((current) => event.target.checked ? [...current, platform] : current.filter((value) => value !== platform)); }} />
                             {platform === "web" ? "Web" : platform === "android" ? "Android" : "iOS"}
                           </label>
                         ))}
                       </div>
+                      {formErrors.overlayPlatforms && <p role="alert" className="text-rose-700">{formErrors.overlayPlatforms}</p>}
                       {formErrors.platforms && <p id="banner-platforms-error" className="mt-1 text-[11px] text-rose-700" role="alert">{formErrors.platforms}</p>}
                     </fieldset>
 
@@ -3165,7 +3172,8 @@ export function ContentManagement({
                             </select>
                           </label>
                           <label className="block text-xs">Event key
-                            <input className="mt-1 w-full rounded-lg border border-slate-300 p-2" value={overlayEvent} placeholder="assessment.completed" onChange={(e) => setOverlayEvent(e.target.value)} />
+                            <input id="overlay-event-key" aria-invalid={Boolean(formErrors.overlayEvent)} className="mt-1 w-full rounded-lg border border-slate-300 p-2" value={overlayEvent} placeholder="assessment.completed" onChange={(e) => { setOverlayEvent(e.target.value); clearFormError("overlayEvent"); }} />
+                            {formErrors.overlayEvent && <span role="alert" className="text-rose-700">{formErrors.overlayEvent}</span>}
                           </label>
                         </div>
                       )}
@@ -3189,12 +3197,12 @@ export function ContentManagement({
 
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div>
-                        <label htmlFor="banner-starts-at" className="mb-1 block text-[11px] font-semibold text-slate-600">Show from</label>
-                        <input id="banner-starts-at" type="date" className="w-full rounded-lg border border-slate-300 p-2 text-xs" value={formStartsAt} onChange={(e) => setFormStartsAt(e.target.value)} />
+                        <label htmlFor="banner-starts-at" className="mb-1 block text-[11px] font-semibold text-slate-600">{builderMode === "banner" ? "Show from" : "Show from (UTC)"}</label>
+                        <input id="banner-starts-at" type={builderMode === "banner" ? "date" : "datetime-local"} step={1} className="w-full rounded-lg border border-slate-300 p-2 text-xs" value={formStartsAt} onChange={(e) => setFormStartsAt(e.target.value)} />
                       </div>
                       <div>
-                        <label htmlFor="banner-ends-at" className="mb-1 block text-[11px] font-semibold text-slate-600">Hide after</label>
-                        <input id="banner-ends-at" type="date" aria-invalid={Boolean(formErrors.date)} aria-describedby={formErrors.date ? "banner-date-error" : undefined} className="w-full rounded-lg border border-slate-300 p-2 text-xs" value={formEndsAt} onChange={(e) => { setFormEndsAt(e.target.value); clearFormError("date"); }} />
+                        <label htmlFor="banner-ends-at" className="mb-1 block text-[11px] font-semibold text-slate-600">{builderMode === "banner" ? "Hide after" : "Hide at (UTC)"}</label>
+                        <input id="banner-ends-at" type={builderMode === "banner" ? "date" : "datetime-local"} step={1} aria-invalid={Boolean(formErrors.date)} aria-describedby={formErrors.date ? "banner-date-error" : undefined} className="w-full rounded-lg border border-slate-300 p-2 text-xs" value={formEndsAt} onChange={(e) => { setFormEndsAt(e.target.value); clearFormError("date"); }} />
                         {formErrors.date && <p id="banner-date-error" className="mt-1 text-[11px] text-rose-700" role="alert">{formErrors.date}</p>}
                       </div>
                     </div>

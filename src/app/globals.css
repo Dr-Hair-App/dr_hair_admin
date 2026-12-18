@@ -3126,3 +3126,11 @@ tbody tr:hover { background-color: #f8fafc; }
 .sdui-canvas-settings > summary { color: #344e70; font-size: 12px; font-weight: 700; cursor: pointer; }
 .sdui-canvas-settings[open] > summary { margin-bottom: 10px; }
 .sdui-canvas-settings > .banner-inspector-section { margin-bottom: 8px; }
+
+@media (max-width: 1100px) {
+  .banner-builder-layout .sdui-overlay-rail { grid-column: 1; grid-row: 2; height: auto; overflow: visible; }
+}
+
+@media (max-width: 1100px) {
+  .banner-builder-layout--overlay .banner-builder-fields.banner-inspector-panel { grid-row: 3; }
+}

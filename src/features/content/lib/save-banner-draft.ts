@@ -20,10 +20,10 @@ export async function saveBannerDraft(item: BannerItem, sectionId: "home-banners
     sections[index] = { ...section, items: [...section.items, item] };
   }
   const preview = await fetch(base + "/preview", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sections }) });
-  const checked = await preview.json() as { message?: string };
-  if (!preview.ok) throw new Error(checked.message || "Home draft validation failed.");
+  const checked = await preview.json() as { message?: string; data?: { sections?: unknown[] } };
+  if (!preview.ok || !Array.isArray(checked.data?.sections)) throw new Error(checked.message || "Home draft validation failed.");
   const saved = await fetch(base + "/draft", { method: "PUT", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ expectedDraftRevision: layout.data.draftRevision, sections }) });
+    body: JSON.stringify({ expectedDraftRevision: layout.data.draftRevision, sections: checked.data.sections }) });
   if (!saved.ok) {
     const error = await saved.json() as { message?: string };
     throw new Error(error.message || "Home draft could not be saved.");
