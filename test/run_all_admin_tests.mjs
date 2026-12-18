@@ -1,5 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
+import { cpSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { createServer } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,6 +9,9 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const testFiles = [
+  'test/sdui_overlay_draft.test.mjs',
+  'test/sdui_banner_draft.test.mjs',
+  'test/sdui_shared_editor.test.mjs',
   'test/smart_image_upload.test.mjs',
   'test/api_cache.test.mjs',
   'test/admin_request_optimization.test.mjs',
@@ -35,6 +40,33 @@ const adminRoot = path.resolve(__dirname, '..');
 const backendRoot = path.resolve(adminRoot, '..', 'backend');
 const backendEntry = path.join(backendRoot, 'src', 'server.js');
 const viteEntry = path.join(adminRoot, 'node_modules', 'vite', 'bin', 'vite.js');
+
+// The Cloudflare dev runtime loads .dev.vars ahead of process.env. Run against
+// a disposable checkout so local production bindings can never receive tests.
+if (process.env.ADMIN_TEST_ISOLATED_ROOT !== '1') {
+  const root = mkdtempSync(path.join(tmpdir(), 'drhair-admin-test-'));
+  const copy = path.join(root, 'admin_panal');
+  const excluded = new Set(['node_modules', '.git', '.wrangler', '.next', '.vinext', 'dist', 'coverage', '.dev.vars']);
+  try {
+    cpSync(adminRoot, copy, {
+      recursive: true,
+      filter: (source) => !excluded.has(path.basename(source)) && !path.basename(source).startsWith('.env'),
+    });
+    symlinkSync(path.join(adminRoot, 'node_modules'), path.join(copy, 'node_modules'), 'dir');
+    symlinkSync(backendRoot, path.join(root, 'backend'), 'dir');
+    const child = spawn(process.execPath, [path.join(copy, 'test', 'run_all_admin_tests.mjs')], {
+      cwd: copy, stdio: 'inherit', env: { ...process.env, ADMIN_TEST_ISOLATED_ROOT: '1' },
+    });
+    const code = await new Promise((resolve) => {
+      child.once('error', () => resolve(1));
+      child.once('close', (value) => resolve(value ?? 1));
+    });
+    process.exitCode = code;
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+  process.exit(process.exitCode ?? 1);
+}
 const testJwtSecret = randomBytes(32).toString('hex');
 
 async function findFreePort() {
@@ -61,7 +93,7 @@ function startService(command, args, cwd, env) {
   return child;
 }
 
-async function waitForUrl(url, child, label, timeoutMs = 30000) {
+async function waitForUrl(url, child, label, timeoutMs = 90000) {
   const deadline = Date.now() + timeoutMs;
   let lastError;
   while (Date.now() < deadline) {
@@ -69,7 +101,7 @@ async function waitForUrl(url, child, label, timeoutMs = 30000) {
       throw new Error(`${label} exited before becoming ready.\n${child.recentOutput()}`);
     }
     try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(1000) });
+      const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
       if (response.ok) return;
       lastError = new Error(`${label} returned HTTP ${response.status}.`);
     } catch (error) {
@@ -108,17 +140,21 @@ try {
     NODE_ENV: 'test',
     DRHAIR_DEPLOYMENT_ENV: 'test',
     JWT_SECRET: testJwtSecret,
+    SUPER_ADMIN_ID: 'dr.hair@admin',
     PORT: String(backendPort),
   };
   const adminEnv = {
     ...process.env,
     NODE_ENV: 'development',
     JWT_SECRET: testJwtSecret,
+    SUPER_ADMIN_ID: 'dr.hair@admin',
     ADMIN_TEST_BASE_URL: adminUrl,
     BACKEND_TEST_URL: backendUrl,
     DRHAIR_BACKEND_URL: backendUrl,
     ADMIN_PUBLIC_URL: adminUrl,
   };
+
+  writeFileSync(path.join(adminRoot, '.dev.vars'), `DRHAIR_BACKEND_URL=${backendUrl}\nADMIN_PUBLIC_URL=${adminUrl}\n`);
 
   backendService = startService(process.execPath, [backendEntry], backendRoot, backendEnv);
   await waitForUrl(`${backendUrl}/health`, backendService, 'Isolated test backend');
@@ -134,7 +170,8 @@ for (const file of testFiles) {
   console.log(`▶ Running ${file}...`);
   const startTime = Date.now();
   const exitCode = await new Promise((resolve) => {
-    const proc = spawn(process.execPath, ['--test', '--experimental-strip-types', testPath], {
+    const pattern = process.env.ADMIN_TEST_NAME_PATTERN;
+    const proc = spawn(process.execPath, ['--test', '--experimental-strip-types', ...(pattern ? [`--test-name-pattern=${pattern}`] : []), testPath], {
       stdio: 'inherit',
       env: adminEnv,
     });

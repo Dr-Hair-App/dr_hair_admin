@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Copy, CreditCard, DollarSign, RefreshCw, Search, ShoppingBag, Stethoscope } from "lucide-react";
+import { CommerceReadiness } from "./commerce-readiness";
 import { Modal, StatusPill } from "../../shared/components/ui";
 
 export interface PaymentItem {
@@ -73,7 +74,10 @@ export function ReceivedPaymentsPanel({ onToast }: { onToast: (message: string) 
         cache: "no-store",
         signal: controller.signal,
       });
-      const json = await res.json().catch(() => ({}));
+      const json = await res.json().catch(() => ({})) as {
+        message?: string;
+        data?: { items?: PaymentItem[]; summary?: PaymentSummary; pagination?: { totalPages?: number } };
+      };
       if (!res.ok) throw new Error(typeof json.message === "string" ? json.message : "Could not load payment records.");
       const data = json.data || {};
       if (!Array.isArray(data.items) || !data.summary) throw new Error("Payment data is temporarily unavailable.");
@@ -119,6 +123,8 @@ export function ReceivedPaymentsPanel({ onToast }: { onToast: (message: string) 
           <span>Refresh Ledger</span>
         </button>
       </div>
+
+      <CommerceReadiness />
 
       {/* 2. KPI Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

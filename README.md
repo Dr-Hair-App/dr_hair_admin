@@ -9,7 +9,7 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:3001`. Admin sign-in uses the backend email/password flow. The standard backend `npm run dev` command starts Wrangler on port `8787`; copy `.env.example` to `.env.local` so the Admin BFF targets that API. If you run the backend’s standalone `node src/server.js` entry instead, set `DRHAIR_BACKEND_URL=http://localhost:5001`. Set `ADMIN_PUBLIC_URL` to this panel’s public origin before deployment.
+Open `http://localhost:3001`. Admin sign-in uses the backend email/password flow. Start the backend first with `npm run dev` from `backend`, then copy `.dev.vars.example` to `.dev.vars` in this directory. The Admin Worker reads its local `DRHAIR_BACKEND_URL` and `ADMIN_PUBLIC_URL` bindings from `.dev.vars`. If you run the backend’s standalone `node src/server.js` entry instead, set `DRHAIR_BACKEND_URL=http://127.0.0.1:5001`. Set `ADMIN_PUBLIC_URL` to this panel’s public origin before deployment.
 
 ## Structure
 

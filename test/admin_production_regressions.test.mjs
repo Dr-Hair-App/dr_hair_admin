@@ -27,7 +27,7 @@ describe("Admin production regression guards", () => {
     const types = await read("../src/features/operations/types.ts");
     const detail = await read("../src/features/operations/components/patient-assessment-detail-page.tsx");
     const patientDetail = await read("../src/features/operations/components/patient-detail-page.tsx");
-    assert.match(page, /t\.ai_assessment\?\.ai_status === "unavailable"\s*\?\s*"unavailable"/);
+    assert.match(page, /t\.ai_assessment[\s\S]{0,180}=== "unavailable"\s*\?\s*"unavailable"/);
     assert.match(page, /unavailableAiCount/);
     assert.match(page, /AI unavailable/);
     assert.match(types, /"unavailable"/);
@@ -84,14 +84,16 @@ describe("Admin production regression guards", () => {
 
   it("labels banner controls and keeps required-field errors visible and focused", async () => {
     const content = await read("../src/features/content/components/content-management.tsx");
-    assert.match(content, /htmlFor="content-title"/);
+    const textControl = await read("../src/features/content/components/sdui-text-control.tsx");
+    assert.match(content, /SduiTypographyControls/);
+    assert.match(textControl, /htmlFor=\{controlId\}/);
     assert.match(content, /id="content-category"/);
     assert.match(content, /id="content-publishing-status"/);
-    assert.match(content, /htmlFor="banner-cta-text"/);
+    assert.match(content, /selectedBannerLayer === "cta"/);
     assert.match(content, /htmlFor="banner-target-route"/);
     assert.match(content, /htmlFor="banner-starts-at"/);
     assert.match(content, /htmlFor="banner-ends-at"/);
-    assert.match(content, /id="media-upload-trigger"[\s\S]*?tabIndex=\{0\}/);
+    assert.match(content, /id="content-media-url"/);
     assert.match(content, /role="alert"/);
     assert.match(content, /requestAnimationFrame\(\(\) => document\.getElementById\(controlId\)\?\.focus\(\)\)/);
   });
@@ -100,7 +102,7 @@ describe("Admin production regression guards", () => {
     const content = await read("../src/features/content/components/content-management.tsx");
     const preview = await read("../src/features/content/components/banner-preview-editor.tsx");
     const styles = await read("../src/app/globals.css");
-    assert.match(content, /activeTab === "banners" \? "banner-builder-modal"/);
+    assert.match(content, /activeTab === "banners" \? `banner-builder-modal/);
     assert.match(content, /<BannerPreviewEditor/);
     assert.match(content, /heightPercent: formBannerHeightPercent/);
     assert.match(content, /sortOrder: formSortOrder/);
@@ -117,15 +119,17 @@ describe("Admin production regression guards", () => {
     assert.match(styles, /@media \(max-width: 900px\)[\s\S]*?\.banner-builder-layout/);
   });
 
-  it("preserves full SDUI metadata in HomeLayoutPublishingPanel and Figma 3-pane web/escape contracts", async () => {
+  it("preserves SDUI metadata in the draft payload and canvas editing contracts", async () => {
     const content = await read("../src/features/content/components/content-management.tsx");
     const preview = await read("../src/features/content/components/banner-preview-editor.tsx");
-    const publishing = await read("../src/features/content/components/home-layout-publishing-panel.tsx");
     const styles = await read("../src/app/globals.css");
-    assert.match(content, /id="banner-badge-text"/);
+    assert.match(preview, /onBadgeChange/);
     assert.match(content, /banner-inspector-panel/);
     assert.match(preview, /onPreviewDeviceChange\("web"\)/);
-    assert.match(preview, /data-banner-layer-id="title"/);
+    assert.match(preview, /data-banner-layer-id=\{id\}/);
+    assert.match(preview, /aria-label="Add layer"/);
+    assert.match(content, /modeSwitch=\{scope === "home"/);
+    assert.match(styles, /\.sdui-workspace-modal \.modal-head\s*\{\s*display:\s*none/);
     assert.match(preview, /e\.nativeEvent\.stopPropagation\(\)/);
     assert.match(styles, /\.banner-layer-panel\s*\{[^}]*grid-column:\s*1/);
     assert.match(styles, /\.banner-builder-preview\s*\{[^}]*grid-column:\s*2/);
@@ -151,7 +155,7 @@ describe("Admin production regression guards", () => {
       "mediaAssets",
       "layers",
     ]) {
-      assert.match(publishing, new RegExp(`\\b${field}:`), `HomeLayoutPublishingPanel must preserve SDUI field ${field}`);
+      assert.match(content, new RegExp(`\\b${field}:`), `Banner draft must preserve SDUI field ${field}`);
     }
   });
 

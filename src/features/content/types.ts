@@ -2,7 +2,7 @@ import type { Status } from "../shared/types";
 import type { AppDestination } from "./lib/app-destinations";
 
 export type ContentTab = "videos" | "reviews" | "banners";
-export type BannerLayerId = "image" | "badge" | "title" | "subtitle" | "cta";
+export type BannerLayerId = "image" | "badge" | "title" | "subtitle" | "cta" | "extra1" | "extra2" | "extra3";
 export type BannerLayerLayout = Record<BannerLayerId, {
   x: number;
   y: number;
@@ -11,6 +11,10 @@ export type BannerLayerLayout = Record<BannerLayerId, {
   z: number;
   visible: boolean;
   fit?: "cover" | "contain";
+  kind?: "text" | "image";
+  text?: string;
+  color?: string;
+  src?: string;
 }>;
 export interface ContentMediaAssets {
   originalUrl: string;
@@ -56,6 +60,8 @@ export interface ReviewContentItem {
 }
 
 export interface BannerContentItem {
+  typography?: import("./lib/sdui-typography").SduiTextStyles;
+  appearance?: import("./lib/banner-appearance").BannerAppearance;
   id: string;
   title: string;
   subtitle: string;
@@ -97,6 +103,9 @@ export interface BannerContentItem {
   sortOrder?: number;
   heightPercent?: number;
   layers?: BannerLayerLayout;
+  animationPreset?: "none" | "fade" | "slide_up" | "scale" | "fade_slide";
+  animationDurationMs?: number;
+  animationDelayMs?: number;
   status: Status;
   updated: string;
 }

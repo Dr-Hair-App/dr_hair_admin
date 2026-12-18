@@ -46,7 +46,37 @@ import {
   createDefaultBannerLayers,
   normalizeBannerLayers,
 } from "./banner-preview-editor";
-import { HomeLayoutPublishingPanel } from "./home-layout-publishing-panel";
+import { saveOverlayDraft } from "../lib/save-overlay-draft";
+import { saveBannerDraft } from "../lib/save-banner-draft";
+import { uploadHomeImage } from "../lib/upload-home-image";
+import { FigmaGradientControls } from "./figma-gradient-controls";
+import { FigmaColorControl } from "./figma-color-control";
+import { BannerAppearanceControls } from "./banner-appearance-controls";
+import { defaultBannerAppearance, normalizeBannerAppearance } from "../lib/banner-appearance";
+import { SduiTextControl } from "./sdui-text-control";
+import { SduiInspectorSection } from "./sdui-inspector-section";
+import { SduiMotionControls } from "./sdui-motion-controls";
+import { SduiTypographyControls } from "./sdui-typography-controls";
+import { SduiNumberControl } from "./sdui-number-control";
+import { SduiLayerList } from "./sdui-layer-list";
+import { normalizeTextStyles, type SduiTextStyles } from "../lib/sdui-typography";
+import { HomeLayoutPublishingPanel, type EditableOverlay } from "./home-layout-publishing-panel";
+
+function isSafeLayerImageUrl(value?: string) {
+  const src = value?.trim() ?? "";
+  if (src.startsWith("/") && !src.startsWith("//") && !src.includes("\\")) return true;
+  try {
+    const url = new URL(src);
+    return url.protocol === "https:" && !url.username && !url.password;
+  } catch { return false; }
+}
+
+function openSduiImagePicker(layerId = "image") {
+  const input = document.getElementById(layerId === "image" ? "sdui-main-image-input" : "sdui-extra-image-input");
+  if (!(input instanceof HTMLInputElement)) return;
+  if (layerId !== "image") input.dataset.layerId = layerId;
+  input.click();
+}
 
 const appBannerRoutes = [
   { path: "/hair-test", label: "Hair assessment" },
@@ -54,6 +84,18 @@ const appBannerRoutes = [
   { path: "/videos", label: "Videos" },
   { path: "/reviews", label: "Patient stories" },
   { path: "/clinic-appointment", label: "Clinic appointment" },
+  { path: "/wallet", label: "Wallet" },
+  { path: "/referrals", label: "Referrals" },
+  { path: "/orders", label: "Orders" },
+  { path: "/notifications", label: "Notifications" },
+];
+
+const OVERLAY_EVENT_PRESETS = [
+  { value: "home.entered", label: "Home entered (home.entered)" },
+  { value: "booking.confirmed", label: "Booking confirmed (booking.confirmed)" },
+  { value: "order.placed", label: "Order placed (order.placed)" },
+  { value: "wallet.topped_up", label: "Wallet topped up (wallet.topped_up)" },
+  { value: "assessment.completed", label: "Assessment completed (assessment.completed)" },
 ];
 
 type BannerProductOption = { id: string; name: string; status: string };
@@ -164,6 +206,7 @@ function mapSavedBanner(item: Record<string, unknown>): BannerContentItem {
         ? "Draft"
         : "Inactive";
   return {
+    typography: normalizeTextStyles(metadata.typography),
     id: String(item.id || ""),
     title: String(item.title || "Untitled banner"),
     subtitle: String(item.subtitle || ""),
@@ -171,6 +214,7 @@ function mapSavedBanner(item: Record<string, unknown>): BannerContentItem {
     badge: String(metadata.badge || metadata.category || ""),
     imageUrl: String(item.imageUrl || ""),
     mediaAssets: metadata.mediaAssets as BannerContentItem["mediaAssets"],
+    appearance: normalizeBannerAppearance(metadata.appearance),
     ctaText: String(metadata.ctaText || ""),
     targetRoute,
     destination: destinationFromRoute(targetRoute) ?? undefined,
@@ -203,6 +247,9 @@ function mapSavedBanner(item: Record<string, unknown>): BannerContentItem {
     secondaryCtaLabel: typeof metadata.secondaryCtaLabel === "string" ? metadata.secondaryCtaLabel : "",
     secondaryActionUrl: typeof metadata.secondaryActionUrl === "string" ? metadata.secondaryActionUrl : "",
     layers: normalizeBannerLayers(metadata.layers, metadata.bannerPlacement === "Home card" ? "Home card" : "Home hero"),
+    animationPreset: ["none", "fade", "slide_up", "scale", "fade_slide"].includes(String(metadata.animationPreset)) ? metadata.animationPreset as BannerContentItem["animationPreset"] : "none",
+    animationDurationMs: typeof metadata.animationDurationMs === "number" ? Math.max(0, Math.min(1200, metadata.animationDurationMs)) : 320,
+    animationDelayMs: typeof metadata.animationDelayMs === "number" ? Math.max(0, Math.min(1500, metadata.animationDelayMs)) : 0,
     status: mappedStatus,
     updated: item.updated_at ? new Date(String(item.updated_at)).toLocaleDateString("en-IN") : "Saved",
   };
@@ -441,6 +488,23 @@ export function ContentManagement({
   const [newCategoryName, setNewCategoryName] = useState("");
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [builderMode, setBuilderMode] = useState<"banner" | "dialog" | "bottom_sheet">("banner");
+  const [editingOverlayId, setEditingOverlayId] = useState<string | undefined>();
+  const [overlayTrigger, setOverlayTrigger] = useState<"home_entry" | "app_event">("home_entry");
+  const [overlayEvent, setOverlayEvent] = useState("");
+  const [overlayFrequency, setOverlayFrequency] = useState<"session" | "daily">("session");
+  const [overlayAudience, setOverlayAudience] = useState<"all" | "assessment_pending" | "assessment_completed" | "no_orders">("all");
+  const [overlayDismissible, setOverlayDismissible] = useState(true);
+  const [formOverlayMessage, setFormOverlayMessage] = useState("");
+  const [formTextStyles, setFormTextStyles] = useState<SduiTextStyles>({});
+  const [selectedOverlayText, setSelectedOverlayText] = useState("title");
+  const [hiddenOverlayLayers, setHiddenOverlayLayers] = useState<string[]>([]);
+  const [overlayExtraLayers, setOverlayExtraLayers] = useState(() => createDefaultBannerLayers());
+  const [sheetHeightPercent, setSheetHeightPercent] = useState(0);
+  const [overlayOrder, setOverlayOrder] = useState(["image", "title", "subtitle", "message", "extra1", "extra2", "extra3", "cta"]);
+  const [messageColor, setMessageColor] = useState("#19375e");
+  const [selectedTextLayers, setSelectedTextLayers] = useState<string[]>([]);
+  const [layoutRefresh, setLayoutRefresh] = useState(0);
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [originalItemStatus, setOriginalItemStatus] = useState<Status | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; kind: ContentTab; title: string } | null>(null);
@@ -471,6 +535,7 @@ export function ContentManagement({
   const [formEndsAt, setFormEndsAt] = useState("");
   const [formPlacement, setFormPlacement] = useState<"Home hero" | "Home card">("Home hero");
   const [formPlatforms, setFormPlatforms] = useState<("web" | "android" | "ios")[]>(["web", "android", "ios"]);
+  const [formAppearance, setFormAppearance] = useState(defaultBannerAppearance);
   const [formBackgroundColor, setFormBackgroundColor] = useState("#fff7ed");
   const [formBackgroundType, setFormBackgroundType] = useState<"solid" | "linear" | "radial">("solid");
   const [formBackgroundColorEnd, setFormBackgroundColorEnd] = useState("#fde68a");
@@ -496,6 +561,9 @@ export function ContentManagement({
   const [formBannerLayers, setFormBannerLayers] = useState(() => createDefaultBannerLayers("Home hero"));
   const [selectedBannerLayer, setSelectedBannerLayer] = useState<BannerLayerId>("image");
   const [formBannerHeightPercent, setFormBannerHeightPercent] = useState(34);
+  const [formAnimationPreset, setFormAnimationPreset] = useState<"none" | "fade" | "slide_up" | "scale" | "fade_slide">("none");
+  const [formAnimationDurationMs, setFormAnimationDurationMs] = useState(320);
+  const [formAnimationDelayMs, setFormAnimationDelayMs] = useState(0);
   const [previewDevice, setPreviewDevice] = useState<"mobile" | "tablet" | "web">("mobile");
   const [reviewConsentConfirmed, setReviewConsentConfirmed] = useState(false);
 
@@ -639,11 +707,8 @@ export function ContentManagement({
 
   // Prepare one upload-optimized image locally. The file travels with the
   // content save, avoiding a separate media request and duplicate source bytes.
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const prepareFormImage = (file: File) => {
     if (!canUploadMedia) return;
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
     setIsUploadingFormMedia(true);
     void (async () => {
       try {
@@ -668,6 +733,11 @@ export function ContentManagement({
         setIsUploadingFormMedia(false);
       }
     })();
+  };
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (file) prepareFormImage(file);
   };
 
   // Add New Category
@@ -706,6 +776,21 @@ export function ContentManagement({
 
   // Open Create Modal
   const openCreateModal = () => {
+    setEditingOverlayId(undefined);
+    setBuilderMode("banner");
+    setOverlayTrigger("home_entry");
+    setOverlayEvent("");
+    setOverlayFrequency("session");
+    setOverlayDismissible(true);
+    setFormOverlayMessage("");
+    setFormTextStyles({});
+    setSelectedOverlayText("title");
+    setHiddenOverlayLayers([]);
+    setOverlayExtraLayers(createDefaultBannerLayers());
+    setSheetHeightPercent(0);
+    setOverlayOrder(["image", "title", "subtitle", "message", "extra1", "extra2", "extra3", "cta"]);
+    setMessageColor("#19375e");
+    setSelectedTextLayers([]);
     clearPendingImageUpload();
     setEditingItemId(null);
     setOriginalItemStatus(null);
@@ -719,12 +804,13 @@ export function ContentManagement({
     setFormSecondaryText("");
     setFormDetailTag("");
     setFormRating(5);
-    setFormStatus(scope === "home" && canPublish ? "Published" : "Draft");
+    setFormStatus("Draft");
     setFormTargetRoute("/hair-test");
     setFormOfferCode("");
     setFormStartsAt("");
     setFormEndsAt("");
     setFormPlacement("Home hero");
+    setFormAppearance(defaultBannerAppearance);
     setFormBackgroundColor("#fff7ed");
     setFormBackgroundType("solid");
     setFormBackgroundColorEnd("#fde68a");
@@ -750,18 +836,74 @@ export function ContentManagement({
     setFormBannerLayers(createDefaultBannerLayers("Home hero"));
     setSelectedBannerLayer("image");
     setFormBannerHeightPercent(34);
+    setFormAnimationPreset("none");
+    setFormAnimationDurationMs(320);
+    setFormAnimationDelayMs(0);
     setPreviewDevice("mobile");
     setReviewConsentConfirmed(false);
     setIsCreateModalOpen(true);
   };
 
+  const openOverlayEditor = (item: EditableOverlay) => {
+    openCreateModal();
+    setEditingOverlayId(item.id);
+    setBuilderMode(item.type);
+    setFormTitle(item.title);
+    setFormSecondaryText(item.subtitle ?? "");
+    setFormOverlayMessage(item.content ?? "");
+    setFormMediaUrl(item.imageUrl ?? "");
+    setFormTargetRoute(item.actionUrl ?? "");
+    const meta = item.metadata ?? {};
+    setFormTextStyles(normalizeTextStyles(meta.typography));
+    setSelectedOverlayText("title");
+    setHiddenOverlayLayers(Array.isArray(meta.hiddenLayers) ? meta.hiddenLayers.filter((id): id is string => typeof id === "string" && ["image", "title", "subtitle", "message", "cta"].includes(id)) : []);
+    setOverlayExtraLayers(normalizeBannerLayers(meta.extraLayers));
+    const defaultOrder = ["image", "title", "subtitle", "message", "extra1", "extra2", "extra3", "cta"];
+    const savedOrder = Array.isArray(meta.layerOrder) ? [...new Set(meta.layerOrder.filter((id): id is string => typeof id === "string" && defaultOrder.includes(id)))] : [];
+    setOverlayOrder([...savedOrder, ...defaultOrder.filter((id) => !savedOrder.includes(id))]);
+    setMessageColor(/^#[0-9a-f]{6}$/i.test(String(meta.messageColor)) ? String(meta.messageColor) : String(meta.textColor || "#19375e"));
+    setSheetHeightPercent(typeof meta.sheetHeightPercent === "number" ? Math.max(20, Math.min(90, meta.sheetHeightPercent)) : 0);
+    setFormBackgroundType(meta.backgroundType === "linear" || meta.backgroundType === "radial" ? meta.backgroundType : "solid");
+    if (/^#[0-9a-f]{6}$/i.test(String(meta.backgroundColorEnd))) setFormBackgroundColorEnd(String(meta.backgroundColorEnd));
+    if (typeof meta.gradientAngle === "number") setFormGradientAngle(meta.gradientAngle);
+    if (typeof meta.gradientStopStart === "number") setFormGradientStopStart(meta.gradientStopStart);
+    if (typeof meta.gradientStopEnd === "number") setFormGradientStopEnd(meta.gradientStopEnd);
+    if (typeof meta.gradientCenterX === "number") setFormGradientCenterX(meta.gradientCenterX);
+    if (typeof meta.gradientCenterY === "number") setFormGradientCenterY(meta.gradientCenterY);
+    const animation = meta.animation as { preset?: typeof formAnimationPreset; durationMs?: number; delayMs?: number } | undefined;
+    setFormAnimationPreset(animation?.preset ?? "none");
+    setFormAnimationDurationMs(animation?.durationMs ?? 320);
+    setFormAnimationDelayMs(animation?.delayMs ?? 0);
+    setFormDetailTag(item.actionUrl ? String(meta.ctaText ?? "Continue") : "");
+    setOverlayTrigger(meta.triggerType === "app_event" ? "app_event" : "home_entry");
+    setOverlayEvent(String(meta.triggerValue ?? ""));
+    setOverlayFrequency(meta.frequencyCap === "daily" ? "daily" : "session");
+    setOverlayAudience(
+      ["assessment_pending", "assessment_completed", "no_orders"].includes(String(meta.targetAudience))
+        ? (String(meta.targetAudience) as "assessment_pending" | "assessment_completed" | "no_orders")
+        : "all",
+    );
+    setOverlayDismissible(meta.dismissible !== false);
+    setFormPlatforms(Array.isArray(meta.platforms) ? meta.platforms.filter((p): p is "android" | "ios" | "web" => p === "android" || p === "ios" || p === "web") : ["android", "ios"]);
+    setFormStartsAt(String(meta.startsAt ?? "").slice(0, 10));
+    setFormEndsAt(String(meta.endsAt ?? "").slice(0, 10));
+    setFormAppearance(normalizeBannerAppearance(meta.appearance));
+    if (/^#[0-9a-f]{6}$/i.test(String(meta.backgroundColor))) setFormBackgroundColor(String(meta.backgroundColor));
+    if (/^#[0-9a-f]{6}$/i.test(String(meta.textColor))) setFormTitleColor(String(meta.textColor));
+    if (/^#[0-9a-f]{6}$/i.test(String(meta.subtitleColor))) setFormSubtitleColor(String(meta.subtitleColor));
+    if (/^#[0-9a-f]{6}$/i.test(String(meta.ctaColor))) setFormCtaColor(String(meta.ctaColor));
+    if (/^#[0-9a-f]{6}$/i.test(String(meta.ctaTextColor))) setFormCtaTextColor(String(meta.ctaTextColor));
+  };
+
   // Open Edit Modal
   const openEditModal = (item: VideoContentItem | ReviewContentItem | BannerContentItem) => {
+    setEditingOverlayId(undefined);
     if (!canEdit || (!canPublish && item.status === "Published")) {
       onToast("Published app content is locked for this editor. Ask Dr. Jai Bansal to make a publishable revision.");
       return;
     }
     clearPendingImageUpload();
+    setBuilderMode("banner");
     setFormErrors({});
     setEditingItemId(item.id);
     setOriginalItemStatus(item.status);
@@ -787,6 +929,7 @@ export function ContentManagement({
       setReviewConsentConfirmed(false);
     } else {
       const b = item as BannerContentItem;
+      setFormTextStyles(normalizeTextStyles(b.typography));
       setFormTitle(b.title);
       setFormMediaUrl(b.imageUrl);
       setFormMediaAssets(b.mediaAssets);
@@ -798,6 +941,7 @@ export function ContentManagement({
       setFormEndsAt(b.endsAt ?? "");
       setFormPlacement(b.placement ?? "Home hero");
       setFormPlatforms(b.platforms ?? ["web", "android", "ios"]);
+      setFormAppearance(normalizeBannerAppearance(b.appearance));
       setFormBackgroundColor(b.backgroundColor ?? "#fff7ed");
       setFormBackgroundType(b.backgroundType ?? "solid");
       setFormBackgroundColorEnd(b.backgroundColorEnd ?? "#fde68a");
@@ -823,6 +967,9 @@ export function ContentManagement({
       setFormBannerLayers(b.layers ?? createDefaultBannerLayers(b.placement ?? "Home hero"));
       setSelectedBannerLayer("image");
       setFormBannerHeightPercent(b.heightPercent ?? (b.placement === "Home card" ? 26 : 34));
+      setFormAnimationPreset(b.animationPreset ?? "fade_slide");
+      setFormAnimationDurationMs(b.animationDurationMs ?? 320);
+      setFormAnimationDelayMs(b.animationDelayMs ?? 0);
       setPreviewDevice("mobile");
     }
 
@@ -858,7 +1005,18 @@ export function ContentManagement({
         return;
       }
     }
-    if (activeTab === "banners") {
+    if (activeTab === "banners" && builderMode === "banner") {
+      for (const [id, layer] of Object.entries(formBannerLayers)) {
+        if (!id.startsWith("extra") || !layer.visible || !layer.kind) continue;
+        if (layer.kind === "text" && !layer.text?.trim()) {
+          onToast("Enter text for each visible text layer.");
+          return;
+        }
+        if (layer.kind === "image" && !isSafeLayerImageUrl(layer.src)) {
+          onToast("Upload an image or enter a secure image URL for each visible image layer.");
+          return;
+        }
+      }
       if (formPlatforms.length === 0) {
         showFormError("platforms", "banner-platform-web", "Choose at least one platform for this banner.");
         return;
@@ -931,6 +1089,58 @@ export function ContentManagement({
 
     const defaultImage = formUploadFiles.length ? "" : formMediaUrl.trim();
     const savedStatus = !canPublish && formStatus === "Published" ? "Draft" : formStatus;
+
+    if (activeTab === "banners" && scope === "home" && builderMode !== "banner") {
+      const overlayPlatforms = formPlatforms.filter((platform): platform is "android" | "ios" | "web" => platform === "android" || platform === "ios" || platform === "web");
+      if (formTargetRoute && formDetailTag.trim() && !/^\/(?:hair-test|products(?:\/[a-zA-Z0-9_-][a-zA-Z0-9._-]{0,127})?|videos|reviews|clinic-appointment|wallet|referrals|orders|notifications)$/.test(formTargetRoute)) {
+        onToast("Choose a supported overlay destination."); return;
+      }
+      if (!overlayPlatforms.length) { onToast("Choose at least one platform for an overlay."); return; }
+      for (const [id, layer] of Object.entries(overlayExtraLayers)) {
+        if (!id.startsWith("extra") || !layer.kind || !layer.visible) continue;
+        if (layer.kind === "image" && !isSafeLayerImageUrl(layer.src)) { onToast("Choose an image for each image layer."); return; }
+        if (layer.kind === "text" && !layer.text?.trim()) { onToast("Enter text for each text layer."); return; }
+      }
+      if (overlayTrigger === "app_event" && !/^[a-z][a-z0-9_.-]{1,63}$/.test(overlayEvent.trim())) {
+        onToast("Enter a valid app event key."); return;
+      }
+      if (formStartsAt && formEndsAt && formEndsAt <= formStartsAt) { onToast("End time must be after start time."); return; }
+      if (![formBackgroundColor, formTitleColor, formCtaTextColor].every((color) => /^#[0-9a-fA-F]{6}$/.test(color))) {
+        onToast("Enter valid six-digit colors."); return;
+      }
+      setSavingVideo(true);
+      try {
+        const imageUrl = formUploadFiles.length ? (await uploadHomeImage(formUploadFiles[0])).imageUrl : defaultImage;
+        if (formUploadFiles.length) { clearPendingImageUpload(); setFormMediaUrl(imageUrl); }
+        await saveOverlayDraft({
+          id: editingOverlayId, type: builderMode, title: formTitle.trim(), subtitle: formSecondaryText.trim(), content: formOverlayMessage.trim(),
+          imageUrl, actionUrl: formDetailTag.trim() ? formTargetRoute : "",
+          metadata: {
+            ctaText: formDetailTag.trim() || "Continue", triggerType: overlayTrigger,
+            ...(overlayTrigger === "app_event" ? { triggerValue: overlayEvent.trim() } : {}),
+            frequencyCap: overlayFrequency, targetAudience: overlayAudience, platforms: overlayPlatforms,
+            startsAt: formStartsAt, endsAt: formEndsAt,
+            backgroundColor: formBackgroundColor, textColor: formTitleColor, typography: formTextStyles, hiddenLayers: hiddenOverlayLayers,
+            subtitleColor: formSubtitleColor, messageColor, layerOrder: overlayOrder,
+            appearance: formAppearance, backgroundType: formBackgroundType, backgroundColorEnd: formBackgroundColorEnd,
+            gradientAngle: formGradientAngle, gradientStopStart: formGradientStopStart, gradientStopEnd: formGradientStopEnd,
+            gradientCenterX: formGradientCenterX, gradientCenterY: formGradientCenterY,
+            extraLayers: Object.fromEntries(Object.entries(overlayExtraLayers).filter(([id, layer]) => id.startsWith("extra") && layer.kind)),
+            ...(builderMode === "bottom_sheet" && sheetHeightPercent ? { sheetHeightPercent } : {}),
+            ctaColor: formCtaColor, ctaTextColor: formCtaTextColor,
+            dismissible: overlayDismissible,
+            animation: { preset: formAnimationPreset, durationMs: formAnimationDurationMs, delayMs: formAnimationDelayMs },
+          },
+        });
+        setIsCreateModalOpen(false);
+        setLayoutRefresh((value) => value + 1);
+        clearPendingImageUpload();
+        onToast("Overlay saved to the home layout draft. Publish it from Home screen.");
+      } catch (error) {
+        onToast(error instanceof Error ? error.message : "Overlay could not be saved.");
+      } finally { setSavingVideo(false); }
+      return;
+    }
 
     if (activeTab === "videos") {
       if (!editingItemId) {
@@ -1103,6 +1313,8 @@ export function ContentManagement({
             featuredOfferCode: formOfferCode || "",
             startsAt: formStartsAt,
             endsAt: formEndsAt,
+            appearance: formAppearance,
+            typography: formTextStyles,
             backgroundColor: formBackgroundColor,
             backgroundType: formBackgroundType,
             backgroundColorEnd: formBackgroundColorEnd,
@@ -1127,8 +1339,27 @@ export function ContentManagement({
             heightPercent: formBannerHeightPercent,
             mediaAssets: formMediaAssets || null,
             layers: formBannerLayers,
+            animationPreset: formAnimationPreset,
+            animationDurationMs: formAnimationDurationMs,
+            animationDelayMs: formAnimationDelayMs,
           },
         };
+        if (scope === "home") {
+          const uploaded = formUploadFiles.length ? await uploadHomeImage(formUploadFiles[0]) : null;
+          const imageUrl = uploaded?.imageUrl ?? payload.imageUrl;
+          if (uploaded) { clearPendingImageUpload(); setFormMediaUrl(imageUrl); }
+          await saveBannerDraft({
+            id: editingItemId ?? `banner-${crypto.randomUUID()}`,
+            type: "banner", title: payload.title, subtitle: payload.subtitle,
+            imageUrl, actionUrl: payload.actionUrl,
+            sortOrder: payload.sortOrder, metadata: { ...payload.metadata, ...(uploaded?.mediaAssets ? { mediaAssets: uploaded.mediaAssets } : {}) },
+          }, formPlacement === "Home card" ? "home-cards" : "home-banners");
+          setIsCreateModalOpen(false);
+          setLayoutRefresh((value) => value + 1);
+          clearPendingImageUpload();
+          onToast("Banner saved to the home layout draft.");
+          return;
+        }
         let savedBanner: Record<string, unknown>;
         if (editingItemId) {
           const updatePayload = {
@@ -1366,7 +1597,7 @@ export function ContentManagement({
                   ? "Add YouTube Video"
                   : activeTab === "reviews"
                     ? "Add Patient Review"
-                : "Add Banner"}
+                : scope === "home" ? "Create SDUI" : "Add Banner"}
               </span>
             </button>
           </div>
@@ -1377,10 +1608,11 @@ export function ContentManagement({
         <Eye size={14} />
         <span>This workspace is for public Dr. Hair app media and approved stories. Keep private patient files in Patients → Documents or Hair tests & reports, and confirm a patient release before publishing a testimonial.</span>
       </div>}
+      {scope === "home" && <HomeLayoutPublishingPanel key={layoutRefresh} canEdit={canEdit} canPublish={canPublish} onToast={onToast} onEditOverlay={openOverlayEditor}
+        onEditBanner={(item) => openEditModal(mapSavedBanner({ ...item, status: "draft" }))} />}
       {scope === "content" && videoLoadError && <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900" role="status">Saved videos could not refresh from the API: {videoLoadError}</div>}
       {managedContentError && <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-900" role="alert"><span>Saved {activeTab === "reviews" ? "patient stories" : "app content"} could not load: {managedContentError}</span><button type="button" className="button button-secondary button-small" onClick={() => void refreshManagedContent()} disabled={isRefreshingManagedContent}>Try again</button></div>}
       {managedContentLoading && activeTab !== "videos" && <div className="mb-4 rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-500" role="status">Loading saved {activeTab === "reviews" ? "patient stories" : "home banners"}…</div>}
-      {scope === "home" && activeTab === "banners" && <HomeLayoutPublishingPanel banners={banners} canEdit={canEdit} canPublish={canPublish} onToast={onToast} />}
 
       {embedded && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -1424,17 +1656,18 @@ export function ContentManagement({
                 onClick={openCreateModal}
                 icon={<Plus size={13} />}
               >
-                {activeTab === "videos" ? "Add YouTube video" : activeTab === "reviews" ? "Add patient story" : "Add banner"}
+                {activeTab === "videos" ? "Add YouTube video" : activeTab === "reviews" ? "Add patient story" : scope === "home" ? "Create SDUI" : "Add banner"}
               </Button>
             )}
           </div>
         </div>
       )}
 
+      {scope !== "home" && <>
       {/* Top Content Type Switcher */}
       <div className={`flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3 mb-4 ${scope !== "all" ? "hidden" : ""}`}>
         <div className="inline-flex p-1 bg-slate-100 rounded-xl gap-1 text-xs font-semibold" role="group" aria-label="Content type">
-          {scope !== "home" && <button
+          <button
             className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-all ${activeTab === "videos"
               ? "bg-white text-teal-800 shadow-sm"
               : "text-slate-600 hover:text-slate-900"
@@ -1446,9 +1679,9 @@ export function ContentManagement({
           >
             <Video size={14} className={activeTab === "videos" ? "text-teal-600" : ""} />
             <span>Educational Videos ({videos.length})</span>
-          </button>}
+          </button>
 
-          {scope !== "home" && <button
+          <button
             className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-all ${activeTab === "reviews"
               ? "bg-white text-teal-800 shadow-sm"
               : "text-slate-600 hover:text-slate-900"
@@ -1460,7 +1693,7 @@ export function ContentManagement({
           >
             <Star size={14} className={activeTab === "reviews" ? "text-amber-500 fill-amber-500" : ""} />
             <span>Patient Reviews ({reviews.length})</span>
-          </button>}
+          </button>
 
           {scope !== "content" && <button
             className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-all ${activeTab === "banners"
@@ -1501,7 +1734,7 @@ export function ContentManagement({
       </div>
 
       {/* Category filters */}
-      {scope !== "home" && <div className="mb-3">
+      <div className="mb-3">
         {/* Category Filters */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-thin text-xs" role="group" aria-label="Filter by category">
           <span className="text-slate-400 font-medium text-[11px] mr-1">Category:</span>
@@ -1537,7 +1770,7 @@ export function ContentManagement({
           </button>
         </div>
 
-      </div>}
+      </div>
 
       <TableToolbar
         value={query}
@@ -2184,6 +2417,8 @@ export function ContentManagement({
         )}
       </div>
 
+      </>}
+
       {/* ============================================================== */}
       {/* MODAL: ADD NEW CATEGORY */}
       {/* ============================================================== */}
@@ -2226,11 +2461,12 @@ export function ContentManagement({
       {/* ============================================================== */}
       {isCreateModalOpen && (
         <Modal
-          className={activeTab === "banners" ? "banner-builder-modal" : ""}
+          className={activeTab === "banners" ? `banner-builder-modal${scope === "home" ? " sdui-workspace-modal" : ""}` : ""}
+          hideFooter={activeTab === "banners" && scope === "home"}
           title={activeTab === "banners" ? (
             <div className="banner-builder-heading">
-              <div><p className="banner-builder-breadcrumb">App Management <span>/</span> Home screen</p><h2>{editingItemId ? "Edit home banner" : "Home Banner Builder"}</h2><p>Design the banner and preview it at app screen sizes.</p></div>
-              <div className="banner-builder-header-actions"><span className={`banner-builder-status banner-builder-status--${formStatus.toLowerCase()}`}>{formStatus}</span><button type="button" className="button button-secondary button-small" onClick={() => document.getElementById("banner-live-preview")?.scrollIntoView({ behavior: "smooth", block: "center" })}><Eye size={14} />Preview</button></div>
+              <div><p className="banner-builder-breadcrumb">App Management <span>/</span> Home screen</p><h2>{scope === "home" ? "SDUI Builder" : editingItemId ? "Edit home banner" : "Home Banner Builder"}</h2><p>Build banners, dialogs, and bottom sheets for the app from one workspace.</p></div>
+              {scope !== "home" && <div className="banner-builder-header-actions"><button type="button" className="button button-secondary button-small" onClick={() => document.getElementById("banner-live-preview")?.scrollIntoView({ behavior: "smooth", block: "center" })}><Eye size={14} />Preview</button></div>}
             </div>
           ) :
             editingItemId
@@ -2246,13 +2482,14 @@ export function ContentManagement({
               ? "Provide a YouTube video or Shorts link, configure category, and publish directly to the mobile app library."
               : "Upload media, configure category, and publish directly to the mobile app library."
           }
-          submitLabel={savingVideo ? "Saving…" : activeTab === "banners" && scope === "home" ? "Save banner" : canPublish && formStatus === "Published" ? "Publish to App" : "Save Draft"}
+          submitLabel={savingVideo ? "Saving…" : activeTab === "banners" && scope === "home" ? builderMode === "banner" ? "Save banner" : "Save overlay draft" : canPublish && formStatus === "Published" ? "Publish to App" : "Save Draft"}
           submitDisabled={savingVideo || isUploadingFormMedia}
           onClose={() => setIsCreateModalOpen(false)}
           onSubmit={handleSaveContent}
         >
-          <div className={activeTab === "banners" ? "banner-builder-layout" : "space-y-3.5 text-xs"}>
-            {activeTab === "banners" && (
+          <div className="sdui-builder-content">
+          <div className="banner-builder-layout">
+            {activeTab === "banners" && builderMode === "banner" && (
               <BannerLayersPanel
                 placement={formPlacement}
                 onSelectPlacement={selectBannerPlacement}
@@ -2260,19 +2497,84 @@ export function ContentManagement({
                 onLayersChange={handleBannerLayersChange}
                 onResetLayout={resetBannerLayout}
                 selectedLayer={selectedBannerLayer}
-                onSelectLayer={setSelectedBannerLayer}
+                onSelectLayer={(id) => {
+                  setSelectedTextLayers([]); setSelectedBannerLayer(id);
+                  if (id === "image" || formBannerLayers[id]?.kind === "image") openSduiImagePicker(id);
+                }}
                 heightPercent={formBannerHeightPercent}
                 onHeightPercentChange={setFormBannerHeightPercent}
               />
             )}
+            {activeTab === "banners" && builderMode !== "banner" && <aside className="banner-layer-panel sdui-overlay-rail" aria-label="Overlay workspace">
+              <div className="banner-layer-panel-heading"><h4>Layout</h4><p>{builderMode === "dialog" ? "Centered dialog" : "Bottom-aligned sheet"}</p></div>
+              <div className="sdui-overlay-diagram" aria-hidden="true"><span className={builderMode === "bottom_sheet" ? "is-sheet" : ""} /></div>
+              <div className="banner-layer-panel-heading"><div><h4>Layers</h4><p>Select a layer to edit on the canvas.</p></div></div>
+              <SduiLayerList rows={overlayOrder.filter((id) => !id.startsWith("extra") || overlayExtraLayers[id as BannerLayerId]?.kind)
+                .map((id) => ({ id, label: ({ image: "Image", title: "Title", subtitle: "Supporting text", message: "Message", cta: "Action button" } as Record<string, string>)[id] || `Layer ${id.slice(-1)}`,
+                  visible: id.startsWith("extra") ? overlayExtraLayers[id as BannerLayerId].visible : !hiddenOverlayLayers.includes(id) }))}
+                selected={selectedOverlayText}
+                onSelect={(id) => {
+                  setSelectedTextLayers([]); setSelectedOverlayText(id);
+                  if (id === "image" || overlayExtraLayers[id as BannerLayerId]?.kind === "image") openSduiImagePicker(id);
+                }}
+                onToggle={(id) => {
+                  if (id.startsWith("extra")) {
+                    const key = id as BannerLayerId;
+                    setOverlayExtraLayers((current) => ({ ...current, [key]: { ...current[key], visible: !current[key].visible } }));
+                  } else setHiddenOverlayLayers((current) => current.includes(id) ? current.filter((key) => key !== id) : [...current, id]);
+                }}
+                onMove={(id, direction) => setOverlayOrder((current) => {
+                  const visible = current.filter((key) => !key.startsWith("extra") || overlayExtraLayers[key as BannerLayerId]?.kind);
+                  const neighbor = visible[visible.indexOf(id) - direction];
+                  if (!neighbor) return current;
+                  const next = [...current], a = next.indexOf(id), b = next.indexOf(neighbor);
+                  [next[a], next[b]] = [next[b], next[a]];
+                  return next;
+                })} />
+            </aside>}
             {activeTab === "banners" && (
               <BannerPreviewEditor
+                modeSwitch={scope === "home" && <div className="builder-mode-switch" role="tablist" aria-label="SDUI content type">
+                  {([{ id: "banner", label: "Banner" }, { id: "dialog", label: "Dialog" }, { id: "bottom_sheet", label: "Bottom sheet" }] as const).map((mode) => <button key={mode.id} type="button" role="tab" disabled={Boolean(editingItemId) || Boolean(editingOverlayId && mode.id === "banner")} aria-selected={builderMode === mode.id} onClick={() => { if (builderMode !== mode.id) { setSelectedTextLayers([]); setSelectedOverlayText("title"); setSelectedBannerLayer("image"); setBuilderMode(mode.id); } }}>{mode.label}</button>)}
+                </div>}
+                textStyles={formTextStyles}
+                selectedTextLayers={selectedTextLayers}
+                onSelectAllText={() => {
+                  const ids = builderMode === "banner"
+                    ? (["title", "subtitle", "badge", "cta", "extra1", "extra2", "extra3"] as BannerLayerId[]).filter((id) => formBannerLayers[id].visible && (!id.startsWith("extra") || formBannerLayers[id].kind === "text"))
+                    : ["title", "subtitle", "message", "cta", "extra1", "extra2", "extra3"].filter((id) => !hiddenOverlayLayers.includes(id) && (!id.startsWith("extra") || (overlayExtraLayers[id as BannerLayerId].visible && overlayExtraLayers[id as BannerLayerId].kind === "text")));
+                  setSelectedTextLayers(ids);
+                }}
+                selectedOverlayText={selectedOverlayText}
+                hiddenOverlayLayers={hiddenOverlayLayers}
+                overlayLayers={overlayExtraLayers}
+                overlayOrder={overlayOrder}
+                overlayColors={{ subtitle: formSubtitleColor, message: messageColor }}
+                onOverlayLayersChange={setOverlayExtraLayers}
+                sheetHeightPercent={sheetHeightPercent}
+                onSheetHeightChange={setSheetHeightPercent}
+                onSelectOverlayText={(id) => { setSelectedTextLayers([]); setSelectedOverlayText(id); }}
+                onOverlayMessageChange={setFormOverlayMessage}
+                onDeleteOverlayLayer={() => {
+                  if (selectedOverlayText === "image") { clearPendingImageUpload(); setFormMediaUrl(""); }
+                  else setHiddenOverlayLayers((current) => [...new Set([...current, selectedOverlayText])]);
+                  setSelectedOverlayText("title");
+                }}
+                onSave={scope === "home" ? () => void handleSaveContent() : undefined}
+                onCancel={() => setIsCreateModalOpen(false)}
+                saveLabel={builderMode === "banner" ? "Save banner" : "Save overlay draft"}
+                saving={savingVideo || isUploadingFormMedia}
+                previewMode={builderMode}
+                overlayMessage={formOverlayMessage}
+                animationPreset={formAnimationPreset}
+                animationDurationMs={formAnimationDurationMs}
+                animationDelayMs={formAnimationDelayMs}
                 placement={formPlacement}
                 layers={formBannerLayers}
                 onLayersChange={handleBannerLayersChange}
                 onResetLayout={resetBannerLayout}
                 selectedLayer={selectedBannerLayer}
-                onSelectLayer={setSelectedBannerLayer}
+                onSelectLayer={(id) => { setSelectedTextLayers([]); setSelectedBannerLayer(id); }}
                 title={formTitle}
                 subtitle={formSecondaryText}
                 badge={formCategory}
@@ -2303,6 +2605,17 @@ export function ContentManagement({
                 onHeightPercentChange={setFormBannerHeightPercent}
                 contentAlignment={formContentAlignment}
                 imageUrl={formMediaUrl}
+                appearance={formAppearance}
+                onImageFile={canUploadMedia && !isUploadingFormMedia ? prepareFormImage : undefined}
+                onUploadLayerImage={canUploadMedia ? async (file) => {
+                  try {
+                    const prepared = await prepareSmartImage(file);
+                    return (await uploadHomeImage(prepared.original)).imageUrl;
+                  } catch (error) {
+                    onToast(error instanceof Error ? error.message : "Layer image upload failed.");
+                    throw error;
+                  }
+                } : undefined}
                 previewDevice={previewDevice}
                 onPreviewDeviceChange={setPreviewDevice}
               />
@@ -2496,7 +2809,7 @@ export function ContentManagement({
                     className="w-full border border-slate-300 rounded-lg p-1.5 text-xs"
                     placeholder="https://images.unsplash.com/photo-..."
                     value={formMediaUrl}
-                    onChange={(e) => { setFormMediaUrl(e.target.value); setFormMediaAssets(undefined); clearFormError("media"); }}
+                    onChange={(e) => { clearPendingImageUpload(); setFormMediaUrl(e.target.value); setFormMediaAssets(undefined); clearFormError("media"); }}
                   />
                 </div>
 
@@ -2571,208 +2884,77 @@ export function ContentManagement({
               {activeTab === "banners" && (
                 <div className="banner-inspector-sections">
                   {/* 1. Transform & Visual Media */}
-                  <section className="banner-inspector-section" aria-label="Transform and media">
+                  {(builderMode === "banner" || selectedOverlayText === "image" || (selectedOverlayText.startsWith("extra") && overlayExtraLayers[selectedOverlayText as BannerLayerId]?.kind === "image")) && <section className="banner-inspector-section" aria-label="Transform and media">
                     <div className="banner-inspector-section-head">
-                      <h3>Transform &amp; Media</h3>
-                      <span>Position &amp; artwork</span>
+                      <h3>{builderMode === "banner" && selectedBannerLayer !== "image" ? "Position & layout" : "Transform & media"}</h3>
+                      <span>Selected layer</span>
                     </div>
 
-                    <BannerTransformInspector
+                    {builderMode === "banner" && <BannerTransformInspector
                       placement={formPlacement}
                       layers={formBannerLayers}
                       onLayersChange={handleBannerLayersChange}
                       selectedLayer={selectedBannerLayer}
-                    />
+                    />}
 
-                    <div className="space-y-2 border-t border-slate-100 pt-3">
-                      <div className="block text-xs font-medium text-slate-600">
-                        <span id="media-section-label">Banner Visual Media</span>
-                      </div>
+                    {(builderMode === "banner" ? selectedBannerLayer === "image" : selectedOverlayText === "image") &&
+                      <SduiTextControl id="content-media-url" label="Image URL" value={formMediaUrl.startsWith("blob:") ? "" : formMediaUrl}
+                        onChange={(value) => { clearPendingImageUpload(); setFormMediaUrl(value); setFormMediaAssets(undefined); }} placeholder="https://…" />}
+                    {builderMode !== "banner" && selectedOverlayText.startsWith("extra") && overlayExtraLayers[selectedOverlayText as BannerLayerId]?.kind === "image" &&
+                      <SduiTextControl label="Layer image URL" value={overlayExtraLayers[selectedOverlayText as BannerLayerId].src ?? ""} onChange={(src) => {
+                        const id = selectedOverlayText as BannerLayerId;
+                        setOverlayExtraLayers((current) => ({ ...current, [id]: { ...current[id], src } }));
+                      }} placeholder="https://…" />}
+                    {(builderMode === "banner" ? selectedBannerLayer === "image" : selectedOverlayText === "image") && <p className="m-0 text-[11px] text-slate-500">Use the image tool or paste and drop an image onto the canvas.</p>}
+                  </section>}
 
-                      <div className="rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 p-3 text-center transition-colors hover:border-teal-500">
-                        <input
-                          type="file"
-                          id="media-upload-input"
-                          accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif,image/gif,image/bmp"
-                          onChange={handleFileUpload}
-                          className="sr-only"
-                          disabled={!canUploadMedia || isUploadingFormMedia}
-                          aria-invalid={Boolean(formErrors.media)}
-                          aria-describedby={formErrors.media ? "content-media-error" : undefined}
-                          aria-labelledby="media-section-label"
-                        />
-                        <label
-                          htmlFor="media-upload-input"
-                          id="media-upload-trigger"
-                          tabIndex={0}
-                          onKeyDown={(event) => {
-                            if (event.key === "Enter" || event.key === " ") {
-                              event.preventDefault();
-                              document.getElementById("media-upload-input")?.click();
-                            }
-                          }}
-                          aria-invalid={Boolean(formErrors.media)}
-                          aria-describedby={formErrors.media ? "content-media-error" : undefined}
-                          className="flex cursor-pointer flex-col items-center gap-1.5 rounded-md focus-visible:outline-2 focus-visible:outline-teal-700"
-                        >
-                          <UploadCloud size={18} className="text-teal-600" />
-                          <span className="text-xs font-semibold text-slate-700">{isUploadingFormMedia ? "Preparing image…" : canUploadMedia ? "Select image to save with content" : "App media upload permission required"}</span>
-                          <span className="text-[10px] text-slate-400">JPG, PNG, WebP, AVIF, HEIC, GIF or BMP · 25 MiB max.</span>
-                        </label>
-                      </div>
-                      {formErrors.media && <p id="content-media-error" className="text-[11px] text-rose-700" role="alert">{formErrors.media}</p>}
+                  {(() => {
+                    const layer = selectedTextLayers[0] || (builderMode === "banner" ? selectedBannerLayer : selectedOverlayText);
+                    if (layer === "image") return null;
+                    if (layer.startsWith("extra") && (builderMode === "banner" ? formBannerLayers[layer as BannerLayerId] : overlayExtraLayers[layer as BannerLayerId])?.kind === "image") return null;
+                    const colors: Record<string, { value: string; change: (value: string) => void }> = {
+                      title: { value: formTitleColor, change: setFormTitleColor },
+                      subtitle: { value: formSubtitleColor, change: setFormSubtitleColor },
+                      badge: { value: formBadgeTextColor, change: setFormBadgeTextColor },
+                      cta: { value: formCtaTextColor, change: setFormCtaTextColor },
+                      message: { value: messageColor, change: setMessageColor },
+                    };
+                    if (builderMode === "banner" && layer.startsWith("extra")) colors[layer] = {
+                      value: formBannerLayers[layer as BannerLayerId].color || "#19375e",
+                      change: (color) => handleBannerLayersChange({ ...formBannerLayers, [layer]: { ...formBannerLayers[layer as BannerLayerId], color } }),
+                    };
+                    if (builderMode !== "banner" && layer.startsWith("extra")) colors[layer] = {
+                      value: overlayExtraLayers[layer as BannerLayerId].color || "#19375e",
+                      change: (color) => { const id = layer as BannerLayerId; setOverlayExtraLayers((current) => ({ ...current, [id]: { ...current[id], color } })); },
+                    };
+                    const targets = selectedTextLayers.length ? selectedTextLayers : [layer];
+                    const changeColor = (color: string) => {
+                      for (const id of targets) colors[id]?.change(color);
+                      const updateExtras = (current: BannerLayerLayout) => {
+                        const next = { ...current };
+                        for (const id of targets.filter((key) => key.startsWith("extra")) as BannerLayerId[]) next[id] = { ...next[id], color };
+                        return next;
+                      };
+                      if (targets.some((id) => id.startsWith("extra"))) {
+                        if (builderMode === "banner") setFormBannerLayers(updateExtras);
+                        else setOverlayExtraLayers(updateExtras);
+                      }
+                    };
+                    return <><SduiTypographyControls overlay={builderMode !== "banner" && !selectedTextLayers.length} layer={selectedTextLayers.length ? "All text layers" : layer} value={formTextStyles[layer] ?? {}}
+                      onChange={(style) => setFormTextStyles((current) => ({ ...current, ...Object.fromEntries(targets.map((id) => [id, { ...current[id], ...style }])) }))} />
+                      {colors[layer] && <SduiInspectorSection title="Text color" caption={layer}>
+                        <FigmaColorControl label="Text color" value={colors[layer].value} onChange={changeColor} />
+                      </SduiInspectorSection>}
+                      {builderMode === "banner" && layer === "title" && <SduiInspectorSection title="Highlight" caption="Title">
+                        <label className="sdui-toggle-control"><input type="checkbox" checked={formRichTextTitle} onChange={(event) => setFormRichTextTitle(event.target.checked)} />Highlight phrase</label>
+                        {formRichTextTitle && <><SduiTextControl label="Phrase in title" value={formTitleAccentText} onChange={setFormTitleAccentText} />
+                          <FigmaColorControl label="Highlight color" value={formTitleAccentColor} onChange={setFormTitleAccentColor} /></>}
+                      </SduiInspectorSection>}
+                    </>;
+                  })()}
 
-                      <div>
-                        <label htmlFor="content-media-url" className="mb-1 block text-[10px] text-slate-500">Or paste image / media URL:</label>
-                        <input
-                          id="content-media-url"
-                          type="url"
-                          className="w-full rounded-lg border border-slate-300 p-1.5 text-xs"
-                          placeholder="https://images.unsplash.com/photo-..."
-                          value={formMediaUrl}
-                          onChange={(e) => { setFormMediaUrl(e.target.value); setFormMediaAssets(undefined); clearFormError("media"); }}
-                        />
-                      </div>
-
-                      {formMediaUrl && (
-                        <div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-100 p-2">
-                          <button type="button" aria-label="View selected media full size" onClick={() => setImageToView({ src: formMediaUrl, alt: "Selected media preview", fileName: "selected-media.jpg", caption: "Selected app media" })} className="h-10 w-14 flex-shrink-0 overflow-hidden rounded bg-slate-800">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img src={formMediaUrl} alt="Preview" className="h-full w-full object-cover" />
-                          </button>
-                          <div className="min-w-0 flex-1">
-                            <span className="block truncate text-[11px] font-semibold text-slate-700">Live Media Preview</span>
-                            <span className="text-[10px] text-slate-400">Image loaded and ready</span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => { setFormMediaUrl(""); clearFormError("media"); }}
-                            className="p-1 text-slate-400 hover:text-rose-600"
-                            title="Remove image"
-                          >
-                            <X size={14} />
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </section>
-
-                  {/* 2. Content & Typography */}
-                  <section className="banner-inspector-section" aria-label="Content and typography">
-                    <div className="banner-inspector-section-head">
-                      <h3>Content &amp; Typography</h3>
-                      <span>Copy &amp; colors</span>
-                    </div>
-
-                    <div className="flex min-w-0 flex-col gap-1.5">
-                      <label htmlFor="content-title" className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600">
-                        Banner Heading
-                      </label>
-                      <div className={`ui-control-no-ring flex h-10 w-full min-w-0 items-center gap-2 rounded-xl border ${formErrors.title ? "border-rose-300" : "border-slate-200"} bg-white px-3`}>
-                        <input
-                          id="content-title"
-                          type="text"
-                          aria-invalid={Boolean(formErrors.title)}
-                          aria-describedby={formErrors.title ? "content-title-error" : undefined}
-                          placeholder="e.g. Personalized Doctor-Led Regrowth"
-                          value={formTitle}
-                          onChange={(e) => { setFormTitle(e.target.value); clearFormError("title"); }}
-                          className="ui-control-no-ring h-full w-full min-w-0 border-0 bg-transparent py-0 text-xs leading-normal text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-0"
-                        />
-                      </div>
-                      {formErrors.title && <p id="content-title-error" className="m-0 text-[11px] text-rose-700" role="alert">{formErrors.title}</p>}
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <div>
-                        <span className="block text-[11px] font-semibold text-slate-600">Title format</span>
-                        <button type="button" aria-pressed={formRichTextTitle} onClick={() => setFormRichTextTitle((current) => !current)} className={`mt-1.5 w-full rounded-lg border px-2.5 py-2 text-left text-[11px] font-semibold ${formRichTextTitle ? "border-teal-600 bg-teal-50 text-teal-800" : "border-slate-300 bg-white text-slate-600"}`}>
-                          {formRichTextTitle ? "Rich text title enabled" : "Plain title · click to enable rich text"}
-                        </button>
-                      </div>
-                      <label className="block text-[11px] font-semibold text-slate-600">Title color
-                        <span className="mt-1.5 flex h-[34px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-2">
-                          <input aria-label="Title color" type="color" value={/^#[0-9A-Fa-f]{6}$/.test(formTitleColor) ? formTitleColor : "#19375e"} onChange={(event) => { setFormTitleColor(event.target.value); clearFormError("titleColor"); }} className="h-6 w-8 cursor-pointer border-0 bg-transparent p-0" />
-                          <input id="banner-title-color-text" aria-label="Title color hex" type="text" pattern="^#[0-9A-Fa-f]{6}$" maxLength={7} value={formTitleColor} onChange={(event) => { const value = event.target.value; if (/^#[0-9A-Fa-f]{0,6}$/.test(value)) { setFormTitleColor(value); clearFormError("titleColor"); } }} className="min-w-0 flex-1 border-0 p-0 text-xs uppercase outline-none" />
-                        </span>
-                        {formErrors.titleColor && <span className="mt-1 block text-[11px] text-rose-700" role="alert">{formErrors.titleColor}</span>}
-                      </label>
-                      {formRichTextTitle && (
-                        <>
-                          <label className="block text-[11px] font-semibold text-slate-600">Highlight phrase
-                            <input id="banner-title-accent-text" aria-invalid={Boolean(formErrors["title-accent"])} aria-describedby={formErrors["title-accent"] ? "banner-title-accent-error" : undefined} value={formTitleAccentText} onChange={(event) => { setFormTitleAccentText(event.target.value); clearFormError("title-accent"); }} placeholder="Select a phrase already in the title" className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs font-normal" />
-                            {formErrors["title-accent"] && <span id="banner-title-accent-error" className="mt-1 block text-[11px] text-rose-700" role="alert">{formErrors["title-accent"]}</span>}
-                          </label>
-                          <label className="block text-[11px] font-semibold text-slate-600">Highlight color
-                            <span className="mt-1.5 flex h-[34px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-2">
-                              <input aria-label="Title highlight color" type="color" value={/^#[0-9A-Fa-f]{6}$/.test(formTitleAccentColor) ? formTitleAccentColor : "#0b8980"} onChange={(event) => { setFormTitleAccentColor(event.target.value); clearFormError("titleAccentColor"); }} className="h-6 w-8 cursor-pointer border-0 bg-transparent p-0" />
-                              <input id="banner-title-accent-color-text" aria-label="Title highlight color hex" type="text" pattern="^#[0-9A-Fa-f]{6}$" maxLength={7} value={formTitleAccentColor} onChange={(event) => { const value = event.target.value; if (/^#[0-9A-Fa-f]{0,6}$/.test(value)) { setFormTitleAccentColor(value); clearFormError("titleAccentColor"); } }} className="min-w-0 flex-1 border-0 p-0 text-xs uppercase outline-none" />
-                            </span>
-                            {formErrors.titleAccentColor && <span className="mt-1 block text-[11px] text-rose-700" role="alert">{formErrors.titleAccentColor}</span>}
-                          </label>
-                        </>
-                      )}
-                    </div>
-
-                    <FormInput
-                      id="banner-subtitle"
-                      type="text"
-                      label="Subtitle / Supporting Copy"
-                      placeholder="e.g. Complete your free 3-minute hair test with scalp analysis"
-                      value={formSecondaryText}
-                      onChange={(e) => setFormSecondaryText(e.target.value)}
-                    />
-
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <label className="block text-[11px] font-semibold text-slate-600">Subtitle color
-                        <span className="mt-1.5 flex h-[34px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-2">
-                          <input aria-label="Subtitle color" type="color" value={/^#[0-9A-Fa-f]{6}$/.test(formSubtitleColor) ? formSubtitleColor : "#465a70"} onChange={(event) => { setFormSubtitleColor(event.target.value); clearFormError("subtitleColor"); }} className="h-6 w-8 cursor-pointer border-0 bg-transparent p-0" />
-                          <input id="banner-subtitle-color-text" aria-label="Subtitle color hex" type="text" pattern="^#[0-9A-Fa-f]{6}$" maxLength={7} value={formSubtitleColor} onChange={(event) => { const value = event.target.value; if (/^#[0-9A-Fa-f]{0,6}$/.test(value)) { setFormSubtitleColor(value); clearFormError("subtitleColor"); } }} className="min-w-0 flex-1 border-0 p-0 text-xs uppercase outline-none" />
-                        </span>
-                        {formErrors.subtitleColor && <span className="mt-1 block text-[11px] text-rose-700" role="alert">{formErrors.subtitleColor}</span>}
-                      </label>
-                      <FormInput
-                        id="banner-badge-text"
-                        type="text"
-                        label="Badge Text"
-                        placeholder={formPlacement === "Home hero" ? "e.g. Personal Care" : "e.g. Featured"}
-                        value={formCategory}
-                        onChange={(e) => setFormCategory(e.target.value)}
-                      />
-                      <label className="block text-[11px] font-semibold text-slate-600">Badge background
-                        <span className="mt-1.5 flex h-[34px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-2">
-                          <input aria-label="Badge background color" type="color" value={/^#[0-9A-Fa-f]{6}$/.test(formBadgeColor) ? formBadgeColor : "#ffffff"} onChange={(event) => { setFormBadgeColor(event.target.value); clearFormError("badgeColor"); }} className="h-6 w-8 cursor-pointer border-0 bg-transparent p-0" />
-                          <input id="banner-badge-color-text" aria-label="Badge background color hex" type="text" pattern="^#[0-9A-Fa-f]{6}$" maxLength={7} value={formBadgeColor} onChange={(event) => { const value = event.target.value; if (/^#[0-9A-Fa-f]{0,6}$/.test(value)) { setFormBadgeColor(value); clearFormError("badgeColor"); } }} className="min-w-0 flex-1 border-0 p-0 text-xs uppercase outline-none" />
-                        </span>
-                        {formErrors.badgeColor && <span className="mt-1 block text-[11px] text-rose-700" role="alert">{formErrors.badgeColor}</span>}
-                      </label>
-                      <label className="block text-[11px] font-semibold text-slate-600">Badge text color
-                        <span className="mt-1.5 flex h-[34px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-2">
-                          <input aria-label="Badge text color" type="color" value={/^#[0-9A-Fa-f]{6}$/.test(formBadgeTextColor) ? formBadgeTextColor : "#1d5661"} onChange={(event) => { setFormBadgeTextColor(event.target.value); clearFormError("badgeTextColor"); }} className="h-6 w-8 cursor-pointer border-0 bg-transparent p-0" />
-                          <input id="banner-badge-text-color-text" aria-label="Badge text color hex" type="text" pattern="^#[0-9A-Fa-f]{6}$" maxLength={7} value={formBadgeTextColor} onChange={(event) => { const value = event.target.value; if (/^#[0-9A-Fa-f]{0,6}$/.test(value)) { setFormBadgeTextColor(value); clearFormError("badgeTextColor"); } }} className="min-w-0 flex-1 border-0 p-0 text-xs uppercase outline-none" />
-                        </span>
-                        {formErrors.badgeTextColor && <span className="mt-1 block text-[11px] text-rose-700" role="alert">{formErrors.badgeTextColor}</span>}
-                      </label>
-                    </div>
-
-                    <div>
-                      <p className="mb-1.5 text-[11px] font-semibold text-slate-600">Content alignment</p>
-                      <div className="grid grid-cols-3 overflow-hidden rounded-lg border border-slate-300 bg-white" role="group" aria-label="Banner content alignment">
-                        {(["left", "center", "right"] as const).map((alignment) => (
-                          <button
-                            key={alignment}
-                            type="button"
-                            aria-pressed={formContentAlignment === alignment}
-                            onClick={() => setFormContentAlignment(alignment)}
-                            className={`px-2 py-2 text-xs capitalize ${formContentAlignment === alignment ? "bg-teal-700 font-semibold text-white" : "text-slate-600 hover:bg-slate-50"}`}
-                          >
-                            {alignment}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </section>
-
+                  <details className="sdui-canvas-settings">
+                    <summary>Canvas appearance &amp; motion</summary>
                   {/* 3. Fill (Solid / Linear / Radial) */}
                   <section className="banner-inspector-section" aria-label="Fill">
                     <div className="banner-inspector-section-head">
@@ -2797,73 +2979,40 @@ export function ContentManagement({
                     </label>
 
                     <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 sm:grid-cols-2">
-                      <label className="block text-[11px] font-semibold text-slate-600">{formBackgroundType === "solid" ? "Background color" : "Gradient start color"}
-                        <span className="mt-1.5 flex h-[34px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-2">
-                          <input aria-label="Banner background color" type="color" value={/^#[0-9A-Fa-f]{6}$/.test(formBackgroundColor) ? formBackgroundColor : "#fff7ed"} onChange={(event) => { setFormBackgroundColor(event.target.value); clearFormError("background"); }} className="h-6 w-8 cursor-pointer border-0 bg-transparent p-0" />
-                          <input id="banner-background-color-text" aria-label="Banner background color hex" type="text" pattern="^#[0-9A-Fa-f]{6}$" maxLength={7} value={formBackgroundColor} onChange={(event) => { const value = event.target.value; if (/^#[0-9A-Fa-f]{0,6}$/.test(value)) { setFormBackgroundColor(value); clearFormError("background"); } }} className="min-w-0 flex-1 border-0 p-0 text-xs uppercase outline-none" />
-                        </span>
-                        {formErrors.background && <span className="mt-1 block text-[11px] text-rose-700" role="alert">{formErrors.background}</span>}
-                      </label>
-                      {formBackgroundType !== "solid" && (
-                        <>
-                          <label className="block text-[11px] font-semibold text-slate-600">Gradient end color
-                            <span className="mt-1.5 flex h-[34px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-2">
-                              <input aria-label="Gradient end color" type="color" value={/^#[0-9A-Fa-f]{6}$/.test(formBackgroundColorEnd) ? formBackgroundColorEnd : "#fde68a"} onChange={(event) => { setFormBackgroundColorEnd(event.target.value); clearFormError("backgroundEnd"); }} className="h-6 w-8 cursor-pointer border-0 bg-transparent p-0" />
-                              <input id="banner-background-color-end-text" aria-label="Gradient end color hex" type="text" pattern="^#[0-9A-Fa-f]{6}$" maxLength={7} value={formBackgroundColorEnd} onChange={(event) => { const value = event.target.value; if (/^#[0-9A-Fa-f]{0,6}$/.test(value)) { setFormBackgroundColorEnd(value); clearFormError("backgroundEnd"); } }} className="min-w-0 flex-1 border-0 p-0 text-xs uppercase outline-none" />
-                            </span>
-                            {formErrors.backgroundEnd && <span className="mt-1 block text-[11px] text-rose-700" role="alert">{formErrors.backgroundEnd}</span>}
-                          </label>
-                          <label className="block text-[11px] font-semibold text-slate-600">Start offset ({formGradientStopStart}%)
-                            <input aria-label="Gradient start offset" type="range" min={0} max={100} value={formGradientStopStart} onChange={(event) => setFormGradientStopStart(Number(event.target.value))} className="mt-2 w-full accent-teal-700" />
-                          </label>
-                          <label className="block text-[11px] font-semibold text-slate-600">End offset ({formGradientStopEnd}%)
-                            <input aria-label="Gradient end offset" type="range" min={0} max={100} value={formGradientStopEnd} onChange={(event) => setFormGradientStopEnd(Number(event.target.value))} className="mt-2 w-full accent-teal-700" />
-                          </label>
-                          {formBackgroundType === "linear" ? (
-                            <label className="block text-[11px] font-semibold text-slate-600 sm:col-span-2">Linear angle ({formGradientAngle}°)
-                              <input aria-label="Gradient angle" type="range" min={0} max={360} value={formGradientAngle} onChange={(event) => setFormGradientAngle(Number(event.target.value))} className="mt-2 w-full accent-teal-700" />
-                            </label>
-                          ) : (
-                            <>
-                              <label className="block text-[11px] font-semibold text-slate-600">Radial center X ({formGradientCenterX}%)
-                                <input aria-label="Radial center X" type="range" min={0} max={100} value={formGradientCenterX} onChange={(event) => setFormGradientCenterX(Number(event.target.value))} className="mt-2 w-full accent-teal-700" />
-                              </label>
-                              <label className="block text-[11px] font-semibold text-slate-600">Radial center Y ({formGradientCenterY}%)
-                                <input aria-label="Radial center Y" type="range" min={0} max={100} value={formGradientCenterY} onChange={(event) => setFormGradientCenterY(Number(event.target.value))} className="mt-2 w-full accent-teal-700" />
-                              </label>
-                            </>
-                          )}
-                        </>
-                      )}
+                      <FigmaColorControl id="banner-background-color-text" label="Banner background color" value={formBackgroundColor} onChange={(value) => { setFormBackgroundColor(value); clearFormError("background"); }} />
+                      {formBackgroundType !== "solid" && <>
+                        <FigmaColorControl id="banner-background-color-end-text" label="Gradient end color" value={formBackgroundColorEnd} onChange={(value) => { setFormBackgroundColorEnd(value); clearFormError("backgroundEnd"); }} />
+                        <FigmaGradientControls type={formBackgroundType} startColor={formBackgroundColor} endColor={formBackgroundColorEnd}
+                          start={formGradientStopStart} end={formGradientStopEnd} angle={formGradientAngle} centerX={formGradientCenterX} centerY={formGradientCenterY}
+                          onChange={(value) => {
+                            if (value.start !== undefined) setFormGradientStopStart(value.start);
+                            if (value.end !== undefined) setFormGradientStopEnd(value.end);
+                            if (value.angle !== undefined) setFormGradientAngle(value.angle);
+                            if (value.centerX !== undefined) setFormGradientCenterX(value.centerX);
+                            if (value.centerY !== undefined) setFormGradientCenterY(value.centerY);
+                          }} />
+                        </>}
                     </div>
                   </section>
 
+                  <BannerAppearanceControls value={formAppearance} onChange={setFormAppearance} />
+                  {builderMode === "bottom_sheet" && <SduiInspectorSection title="Sheet size" caption="Height">
+                    <SduiNumberControl label="Bottom sheet height" value={sheetHeightPercent} min={20} max={90} unit="%" auto onChange={setSheetHeightPercent} />
+                    <button type="button" className="figma-reset" onClick={() => setSheetHeightPercent(0)}>Auto height</button>
+                  </SduiInspectorSection>}
+
+                  <SduiMotionControls preset={formAnimationPreset} duration={formAnimationDurationMs} delay={formAnimationDelayMs}
+                    onPresetChange={setFormAnimationPreset} onDurationChange={setFormAnimationDurationMs} onDelayChange={setFormAnimationDelayMs} />
+                  </details>
+
                   {/* 4. CTA & Destination */}
-                  <section className="banner-inspector-section" aria-label="CTA and destination">
+                  {(builderMode === "banner" ? selectedBannerLayer === "cta" : selectedOverlayText === "cta") && <section className="banner-inspector-section" aria-label="CTA and destination">
                     <div className="banner-inspector-section-head">
                       <h3>CTA &amp; Destination</h3>
                       <span>Buttons &amp; offers</span>
                     </div>
 
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <div className="flex min-w-0 flex-col gap-1.5">
-                        <label htmlFor="banner-cta-text" className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600">
-                          CTA Button Text
-                        </label>
-                        <div className={`ui-control-no-ring flex h-10 w-full min-w-0 items-center gap-2 rounded-xl border ${formErrors.cta ? "border-rose-300" : "border-slate-200"} bg-white px-3`}>
-                          <input
-                            id="banner-cta-text"
-                            type="text"
-                            aria-invalid={Boolean(formErrors.cta)}
-                            aria-describedby={formErrors.cta ? "banner-cta-error" : undefined}
-                            placeholder="e.g. Start Hair Test"
-                            value={formDetailTag}
-                            onChange={(e) => { setFormDetailTag(e.target.value); clearFormError("cta"); }}
-                            className="ui-control-no-ring h-full w-full min-w-0 border-0 bg-transparent py-0 text-xs leading-normal text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-0"
-                          />
-                        </div>
-                        {formErrors.cta && <p id="banner-cta-error" className="m-0 text-[11px] text-rose-700" role="alert">{formErrors.cta}</p>}
-                      </div>
                       <div className="flex min-w-0 flex-col gap-1.5">
                         <label htmlFor="banner-target-route" className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600">
                           CTA destination
@@ -2874,10 +3023,11 @@ export function ContentManagement({
                             aria-invalid={Boolean(formErrors.route)}
                             aria-describedby={formErrors.route ? "banner-route-error" : undefined}
                             value={formTargetRoute}
-                            onChange={(e) => { setFormTargetRoute(e.target.value); clearFormError("route"); }}
+                            onChange={(e) => { setFormTargetRoute(e.target.value); if (builderMode !== "banner" && e.target.value && !formDetailTag) setFormDetailTag("Continue"); clearFormError("route"); }}
                             className="ui-control-no-ring h-full w-full min-w-0 cursor-pointer rounded-xl border-0 bg-transparent px-3 text-xs leading-normal text-slate-800 focus:outline-none focus:ring-0"
                           >
-                            {bannerRoutes.map((route) => (
+                            {builderMode !== "banner" && <option value="">No action</option>}
+                            {bannerRoutes.filter((route) => builderMode === "banner" || /^\/(?:hair-test|products(?:\/[a-zA-Z0-9_-][a-zA-Z0-9._-]{0,127})?|videos|reviews|clinic-appointment)$/.test(route.path)).map((route) => (
                               <option key={route.path} value={route.path}>{`${route.label} · ${route.path}`}</option>
                             ))}
                           </select>
@@ -2891,7 +3041,7 @@ export function ContentManagement({
                     </div>
 
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <label className="block text-[11px] font-semibold text-slate-600 sm:col-span-2">CTA button position
+                      {builderMode === "banner" && <label className="block text-[11px] font-semibold text-slate-600 sm:col-span-2">CTA button position
                         <select value={formCtaPosition} onChange={(event) => { if (event.target.value !== "custom") applyCtaPosition(event.target.value as Exclude<typeof formCtaPosition, "custom">); }} className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs font-normal">
                           <option value="below_text">Below banner text</option>
                           <option value="bottom_left">Bottom left</option>
@@ -2899,24 +3049,12 @@ export function ContentManagement({
                           <option value="bottom_right">Bottom right</option>
                           {formCtaPosition === "custom" && <option value="custom" disabled>Custom position</option>}
                         </select>
-                      </label>
-                      <label className="block text-[11px] font-semibold text-slate-600">CTA button color
-                        <span className="mt-1.5 flex h-[34px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-2">
-                          <input aria-label="CTA button color" type="color" value={/^#[0-9A-Fa-f]{6}$/.test(formCtaColor) ? formCtaColor : "#1a365d"} onChange={(event) => { setFormCtaColor(event.target.value); clearFormError("ctaColor"); }} className="h-6 w-8 cursor-pointer border-0 bg-transparent p-0" />
-                          <input id="banner-cta-color-text" aria-label="CTA button color hex" type="text" pattern="^#[0-9A-Fa-f]{6}$" maxLength={7} value={formCtaColor} onChange={(event) => { const value = event.target.value; if (/^#[0-9A-Fa-f]{0,6}$/.test(value)) { setFormCtaColor(value); clearFormError("ctaColor"); } }} className="min-w-0 flex-1 border-0 p-0 text-xs uppercase outline-none" />
-                        </span>
-                        {formErrors.ctaColor && <span className="mt-1 block text-[11px] text-rose-700" role="alert">{formErrors.ctaColor}</span>}
-                      </label>
-                      <label className="block text-[11px] font-semibold text-slate-600">CTA text color
-                        <span className="mt-1.5 flex h-[34px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-2">
-                          <input aria-label="CTA text color" type="color" value={/^#[0-9A-Fa-f]{6}$/.test(formCtaTextColor) ? formCtaTextColor : "#ffffff"} onChange={(event) => { setFormCtaTextColor(event.target.value); clearFormError("ctaTextColor"); }} className="h-6 w-8 cursor-pointer border-0 bg-transparent p-0" />
-                          <input id="banner-cta-text-color-text" aria-label="CTA text color hex" type="text" pattern="^#[0-9A-Fa-f]{6}$" maxLength={7} value={formCtaTextColor} onChange={(event) => { const value = event.target.value; if (/^#[0-9A-Fa-f]{0,6}$/.test(value)) { setFormCtaTextColor(value); clearFormError("ctaTextColor"); } }} className="min-w-0 flex-1 border-0 p-0 text-xs uppercase outline-none" />
-                        </span>
-                        {formErrors.ctaTextColor && <span className="mt-1 block text-[11px] text-rose-700" role="alert">{formErrors.ctaTextColor}</span>}
-                      </label>
+                      </label>}
+                      <FigmaColorControl id="banner-cta-color-text" label="CTA button color" value={formCtaColor} onChange={(value) => { setFormCtaColor(value); clearFormError("ctaColor"); }} />
+                      <FigmaColorControl id="banner-cta-text-color-text" label="CTA text color" value={formCtaTextColor} onChange={(value) => { setFormCtaTextColor(value); clearFormError("ctaTextColor"); }} />
                     </div>
 
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {builderMode === "banner" && <><div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <FormInput
                         id="banner-secondary-cta-text"
                         type="text"
@@ -2942,9 +3080,12 @@ export function ContentManagement({
                         {availableOffers.filter((offer) => offer.status === "Active").map((offer) => <option key={offer.id} value={offer.code}>{offer.code} · {offer.discountType === "percent" ? `${offer.discountValue}% off` : `₹${offer.discountValue} off`}</option>)}
                       </select>
                     </div>
-                  </section>
+                    </>}
+                  </section>}
 
                   {/* 5. Publishing, Platforms & Schedule */}
+                  <details className="sdui-canvas-settings">
+                    <summary>Publishing &amp; schedule</summary>
                   <section className="banner-inspector-section" aria-label="Publishing, platforms and schedule">
                     <div className="banner-inspector-section-head">
                       <h3>Publishing &amp; Schedule</h3>
@@ -2973,10 +3114,11 @@ export function ContentManagement({
                           options={categoryOptions.map((cat) => ({ value: cat, label: cat }))}
                         />
                       )}
-                      <FormSelect
+                      {builderMode === "banner" && <FormSelect
                         id="content-publishing-status"
-                        label={scope === "home" ? "Banner status" : "Publishing Status"}
-                        value={formStatus}
+                        label={scope === "home" ? builderMode === "banner" ? "Banner status" : "Overlay status" : "Publishing Status"}
+                        value={builderMode !== "banner" && scope === "home" ? "Draft" : formStatus}
+                        disabled={builderMode !== "banner" && scope === "home"}
                         onChange={(e) => setFormStatus(e.target.value as Status)}
                         options={[
                           { value: "Published", label: `Published${!canPublish ? " · Doctor only" : ""}`, disabled: !canPublish },
@@ -2984,13 +3126,13 @@ export function ContentManagement({
                           { value: "Review", label: "In Review" },
                           { value: "Inactive", label: "Inactive" },
                         ]}
-                      />
+                      />}
                     </div>
 
                     <fieldset aria-invalid={Boolean(formErrors.platforms)} aria-describedby={formErrors.platforms ? "banner-platforms-error" : undefined}>
                       <legend className="mb-1 text-[11px] font-semibold text-slate-600">Show on</legend>
                       <div className="flex flex-wrap gap-4">
-                        {(["web", "android", "ios"] as const).map((platform) => (
+                        {(["web", "android", "ios"] as const).filter((platform) => builderMode === "banner" || platform !== "web").map((platform) => (
                           <label key={platform} className="flex items-center gap-2 text-xs text-slate-700">
                             <input id={`banner-platform-${platform}`} type="checkbox" checked={formPlatforms.includes(platform)} onChange={(event) => { clearFormError("platforms"); setFormPlatforms((current) => event.target.checked ? [...current, platform] : current.filter((value) => value !== platform)); }} />
                             {platform === "web" ? "Web" : platform === "android" ? "Android" : "iOS"}
@@ -2999,6 +3141,51 @@ export function ContentManagement({
                       </div>
                       {formErrors.platforms && <p id="banner-platforms-error" className="mt-1 text-[11px] text-rose-700" role="alert">{formErrors.platforms}</p>}
                     </fieldset>
+
+                    {scope === "home" && builderMode !== "banner" && <details open className="rounded-xl border border-slate-200 p-3">
+                      <summary className="cursor-pointer text-xs font-semibold text-slate-700">Overlay behavior</summary>
+                      <fieldset className="mt-3 space-y-3">
+                      <label className="block text-xs">Trigger
+                        <select className="mt-1 w-full rounded-lg border border-slate-300 p-2" value={overlayTrigger} onChange={(e) => setOverlayTrigger(e.target.value as typeof overlayTrigger)}>
+                          <option value="home_entry">Home screen entry</option><option value="app_event">Named app event</option>
+                        </select>
+                      </label>
+                      {overlayTrigger === "app_event" && (
+                        <div className="space-y-2">
+                          <label className="block text-xs">Event preset
+                            <select
+                              className="mt-1 w-full rounded-lg border border-slate-300 p-2"
+                              value={OVERLAY_EVENT_PRESETS.some((p) => p.value === overlayEvent) ? overlayEvent : ""}
+                              onChange={(e) => { if (e.target.value) setOverlayEvent(e.target.value); }}
+                            >
+                              <option value="">Custom event key…</option>
+                              {OVERLAY_EVENT_PRESETS.map((preset) => (
+                                <option key={preset.value} value={preset.value}>{preset.label}</option>
+                              ))}
+                            </select>
+                          </label>
+                          <label className="block text-xs">Event key
+                            <input className="mt-1 w-full rounded-lg border border-slate-300 p-2" value={overlayEvent} placeholder="assessment.completed" onChange={(e) => setOverlayEvent(e.target.value)} />
+                          </label>
+                        </div>
+                      )}
+                      <label className="block text-xs">Frequency
+                        <select className="mt-1 w-full rounded-lg border border-slate-300 p-2" value={overlayFrequency} onChange={(e) => setOverlayFrequency(e.target.value as typeof overlayFrequency)}>
+                          <option value="session">Once per session</option><option value="daily">Once per day</option>
+                        </select>
+                      </label>
+                      <label className="block text-xs">Target audience
+                        <select className="mt-1 w-full rounded-lg border border-slate-300 p-2" value={overlayAudience} onChange={(e) => setOverlayAudience(e.target.value as typeof overlayAudience)}>
+                          <option value="all">All patients</option>
+                          <option value="assessment_pending">Assessment pending</option>
+                          <option value="assessment_completed">Assessment completed</option>
+                          <option value="no_orders">No orders placed yet</option>
+                        </select>
+                      </label>
+                      <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={overlayDismissible} onChange={(e) => setOverlayDismissible(e.target.checked)} /> Allow tap-outside dismissal</label>
+                      <p className="text-xs text-slate-500">Overlays use a hosted image URL and are saved to the home layout draft.</p>
+                      </fieldset>
+                    </details>}
 
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div>
@@ -3012,13 +3199,15 @@ export function ContentManagement({
                       </div>
                     </div>
 
-                    <label className="block text-[11px] font-semibold text-slate-600">Banner order
+                    {builderMode === "banner" && <label className="block text-[11px] font-semibold text-slate-600">Banner order
                       <input aria-label="Banner display order" type="number" min={0} max={10000} value={formSortOrder} onChange={(event) => setFormSortOrder(Math.max(0, Math.min(10000, Number(event.target.value) || 0)))} className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs font-normal" />
-                    </label>
+                    </label>}
                   </section>
+                  </details>
                 </div>
               )}
             </div>
+          </div>
           </div>
         </Modal>
       )}

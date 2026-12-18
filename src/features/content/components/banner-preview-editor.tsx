@@ -1,8 +1,13 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { BatteryFull, Bell, ChevronDown, ChevronUp, Eye, EyeOff, Grip, Menu, Monitor, Signal, Smartphone, Tablet, Wifi } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { BatteryFull, Bell, ChevronDown, ChevronUp, Eye, EyeOff, Grip, ImagePlus, Menu, Monitor, MousePointer2, Plus, Save, Signal, Smartphone, Tablet, Trash2, Type, Wifi, X } from "lucide-react";
+import { SduiCanvasText } from "./sdui-canvas-text";
+import { SduiDeviceFrame } from "./sdui-device-frame";
+import { SduiLayerList } from "./sdui-layer-list";
+import { textStyleCss, type SduiTextStyles } from "../lib/sdui-typography";
 import type { BannerContentItem, BannerLayerId, BannerLayerLayout } from "../types";
+import { bannerAppearanceStyle, colorWithOpacity, defaultBannerAppearance, type BannerAppearance } from "../lib/banner-appearance";
 
 const layerNames: Record<BannerLayerId, string> = {
   image: "Banner image",
@@ -10,7 +15,15 @@ const layerNames: Record<BannerLayerId, string> = {
   title: "Heading",
   subtitle: "Supporting copy",
   cta: "Action button",
+  extra1: "Layer 1",
+  extra2: "Layer 2",
+  extra3: "Layer 3",
 };
+
+const extraLayerIds = ["extra1", "extra2", "extra3"] as const;
+const emptyExtraLayers = () => Object.fromEntries(extraLayerIds.map((id, index) => [id, {
+  x: 12, y: 12, width: 40, height: 20, z: 6 + index, visible: false,
+}])) as Pick<BannerLayerLayout, typeof extraLayerIds[number]>;
 
 export function buildBannerBackgroundCss({
   backgroundType = "solid",
@@ -21,6 +34,7 @@ export function buildBannerBackgroundCss({
   gradientStopEnd = 100,
   gradientCenterX = 50,
   gradientCenterY = 50,
+  fillOpacity = 100,
 }: {
   backgroundType?: "solid" | "linear" | "radial";
   backgroundColor?: string;
@@ -30,7 +44,12 @@ export function buildBannerBackgroundCss({
   gradientStopEnd?: number;
   gradientCenterX?: number;
   gradientCenterY?: number;
+  fillOpacity?: number;
 }): string {
+  if (fillOpacity < 100) {
+    backgroundColor = colorWithOpacity(backgroundColor, fillOpacity);
+    backgroundColorEnd = colorWithOpacity(backgroundColorEnd, fillOpacity);
+  }
   if (backgroundType === "linear") {
     return `linear-gradient(${gradientAngle}deg, ${backgroundColor} ${gradientStopStart}%, ${backgroundColorEnd} ${gradientStopEnd}%)`;
   }
@@ -43,6 +62,7 @@ export function buildBannerBackgroundCss({
 export function createDefaultBannerLayers(placement: BannerContentItem["placement"] = "Home hero"): BannerLayerLayout {
   if (placement === "Home card") {
     return {
+      ...emptyExtraLayers(),
       image: { x: 0, y: 0, width: 100, height: 100, z: 0, visible: true, fit: "cover" },
       badge: { x: 6, y: 11, width: 76, height: 14, z: 2, visible: true },
       title: { x: 6, y: 45, width: 87, height: 24, z: 3, visible: true },
@@ -51,6 +71,7 @@ export function createDefaultBannerLayers(placement: BannerContentItem["placemen
     };
   }
   return {
+    ...emptyExtraLayers(),
     image: { x: 38, y: 30, width: 78, height: 70, z: 0, visible: true, fit: "contain" },
     badge: { x: 6, y: 17, width: 49, height: 12, z: 2, visible: true },
     title: { x: 6, y: 33, width: 45, height: 27, z: 3, visible: true },
@@ -78,6 +99,12 @@ export function normalizeBannerLayers(value: unknown, placement: BannerContentIt
       height,
       z: bounded(candidate.z, defaults[id].z, 0, 10),
       visible: typeof candidate.visible === "boolean" ? candidate.visible : defaults[id].visible,
+      ...(candidate.kind === "text" || candidate.kind === "image" ? {
+        kind: candidate.kind,
+        text: typeof candidate.text === "string" ? candidate.text.slice(0, 200) : "",
+        color: typeof candidate.color === "string" ? candidate.color : "#19375e",
+        src: typeof candidate.src === "string" ? candidate.src : "",
+      } : {}),
       ...(id === "image" ? { fit: candidate.fit === "cover" ? "cover" as const : "contain" as const } : {}),
     }];
   })) as BannerLayerLayout;
@@ -156,14 +183,14 @@ export function BannerLayersPanel({
   heightPercent: number;
   onHeightPercentChange: (height: number) => void;
 }) {
-  const orderedLayers = (Object.keys(layerNames) as BannerLayerId[]).sort((a, b) => layers[b].z - layers[a].z);
+  const orderedLayers = (Object.keys(layerNames) as BannerLayerId[]).filter((id) => !id.startsWith("extra") || layers[id].kind).sort((a, b) => layers[b].z - layers[a].z);
 
   const updateLayer = (id: BannerLayerId, updates: Partial<BannerLayerLayout[BannerLayerId]>) => {
     onLayersChange({ ...layers, [id]: { ...layers[id], ...updates } });
   };
 
   const moveLayerInStack = (id: BannerLayerId, direction: -1 | 1) => {
-    const sorted = (Object.keys(layerNames) as BannerLayerId[]).sort((a, b) => layers[a].z - layers[b].z);
+    const sorted = (Object.keys(layerNames) as BannerLayerId[]).filter((key) => !key.startsWith("extra") || layers[key].kind).sort((a, b) => layers[a].z - layers[b].z);
     const index = sorted.indexOf(id);
     const neighborIndex = index + direction;
     if (neighborIndex < 0 || neighborIndex >= sorted.length) return;
@@ -213,53 +240,20 @@ export function BannerLayersPanel({
         <button type="button" onClick={() => { onResetLayout(); onSelectLayer("image"); }}>Reset layout</button>
       </div>
 
-      <div className="banner-layer-list">
-        {orderedLayers.map((id, index) => (
-          <div key={id} className={`banner-layer-row${selectedLayer === id ? " is-active" : ""}`}>
-            <button type="button" className="banner-layer-select" onClick={() => onSelectLayer(id)}>
-              <Grip size={13} />
-              <span>{layerNames[id]}</span>
-            </button>
-            <button
-              type="button"
-              className="banner-layer-visibility"
-              aria-label={`${layers[id].visible ? "Hide" : "Show"} ${layerNames[id]}`}
-              onClick={() => updateLayer(id, { visible: !layers[id].visible })}
-            >
-              {layers[id].visible ? <Eye size={13} /> : <EyeOff size={13} />}
-            </button>
-            <button
-              type="button"
-              className="banner-layer-order"
-              aria-label={`Bring ${layerNames[id]} forward`}
-              disabled={index === 0}
-              onClick={() => moveLayerInStack(id, 1)}
-            >
-              <ChevronUp size={13} />
-            </button>
-            <button
-              type="button"
-              className="banner-layer-order"
-              aria-label={`Send ${layerNames[id]} backward`}
-              disabled={index === orderedLayers.length - 1}
-              onClick={() => moveLayerInStack(id, -1)}
-            >
-              <ChevronDown size={13} />
-            </button>
-          </div>
-        ))}
-      </div>
+      <SduiLayerList rows={orderedLayers.map((id) => ({ id, label: layerNames[id], visible: layers[id].visible }))}
+        selected={selectedLayer} onSelect={(id) => onSelectLayer(id as BannerLayerId)}
+        onToggle={(id) => updateLayer(id as BannerLayerId, { visible: !layers[id as BannerLayerId].visible })}
+        onMove={(id, direction) => moveLayerInStack(id as BannerLayerId, direction)} />
+      {selectedLayer.startsWith("extra") && layers[selectedLayer].kind && <div className="extra-layer-properties">
+        {layers[selectedLayer].kind === "text" ? <>
+      <span>Double-click the canvas text to edit.</span>
+          <label>Text color<input type="color" value={layers[selectedLayer].color || "#19375e"} onChange={(event) => updateLayer(selectedLayer, { color: event.target.value })} /></label>
+        </> : <label>Image URL<input type="url" value={layers[selectedLayer].src ?? ""} placeholder="https://…" onChange={(event) => updateLayer(selectedLayer, { src: event.target.value })} /></label>}
+        <button type="button" onClick={() => { updateLayer(selectedLayer, { kind: undefined, visible: false, text: "", src: "" }); onSelectLayer("image"); }}>Remove layer</button>
+      </div>}
 
       <label className="banner-height-control">
         Banner height
-        <input
-          aria-label="Banner height"
-          type="range"
-          min="18"
-          max="52"
-          value={heightPercent}
-          onChange={(event) => onHeightPercentChange(Number(event.target.value))}
-        />
         <PercentNumberInput
           key={`banner-height:${heightPercent}`}
           label="Banner height value"
@@ -295,7 +289,7 @@ export function BannerTransformInspector({
     <div className="banner-layer-inspector">
       <div className="banner-layer-inspector-title">
         <strong>{layerNames[selectedLayer]}</strong>
-        <span>Drag or enter a value</span>
+        <span>Drag on canvas or enter a value</span>
       </div>
       {selectedLayer === "image" && (
         <label className="banner-layer-fit-row">
@@ -313,14 +307,6 @@ export function BannerTransformInspector({
       <div className="banner-layer-ranges">
         <label>
           Left
-          <input
-            aria-label="Layer left position"
-            type="range"
-            min={selectedLayer === "image" ? -100 : 0}
-            max={selectedLayer === "image" ? 100 : Math.round(100 - selected.width)}
-            value={Math.round(selected.x)}
-            onChange={(event) => updateLayer(selectedLayer, { x: Number(event.target.value) })}
-          />
           <PercentNumberInput
             key={`${selectedLayer}:x:${selected.x}`}
             label="Layer left value"
@@ -333,14 +319,6 @@ export function BannerTransformInspector({
         </label>
         <label>
           Top
-          <input
-            aria-label="Layer top position"
-            type="range"
-            min={selectedLayer === "image" ? -100 : 0}
-            max={selectedLayer === "image" ? 100 : Math.round(100 - selected.height)}
-            value={Math.round(selected.y)}
-            onChange={(event) => updateLayer(selectedLayer, { y: Number(event.target.value) })}
-          />
           <PercentNumberInput
             key={`${selectedLayer}:y:${selected.y}`}
             label="Layer top value"
@@ -353,14 +331,6 @@ export function BannerTransformInspector({
         </label>
         <label>
           Width
-          <input
-            aria-label="Layer width"
-            type="range"
-            min="8"
-            max={selectedLayer === "image" ? 200 : Math.round(100 - selected.x)}
-            value={Math.round(selected.width)}
-            onChange={(event) => updateLayer(selectedLayer, { width: Number(event.target.value) })}
-          />
           <PercentNumberInput
             key={`${selectedLayer}:width:${selected.width}`}
             label="Layer width value"
@@ -373,14 +343,6 @@ export function BannerTransformInspector({
         </label>
         <label>
           Height
-          <input
-            aria-label="Layer height"
-            type="range"
-            min="6"
-            max={selectedLayer === "image" ? 200 : Math.round(100 - selected.y)}
-            value={Math.round(selected.height)}
-            onChange={(event) => updateLayer(selectedLayer, { height: Number(event.target.value) })}
-          />
           <PercentNumberInput
             key={`${selectedLayer}:height:${selected.height}`}
             label="Layer height value"
@@ -397,6 +359,11 @@ export function BannerTransformInspector({
 }
 
 type BannerPreviewEditorProps = {
+  previewMode?: "banner" | "dialog" | "bottom_sheet";
+  animationPreset?: "none" | "fade" | "slide_up" | "scale" | "fade_slide";
+  animationDurationMs?: number;
+  animationDelayMs?: number;
+  overlayMessage?: string;
   placement: BannerContentItem["placement"];
   layers: BannerLayerLayout;
   onLayersChange: (layers: BannerLayerLayout) => void;
@@ -435,11 +402,38 @@ type BannerPreviewEditorProps = {
   onHeightPercentChange?: (height: number) => void;
   contentAlignment: "left" | "center" | "right";
   imageUrl: string;
+  onImageFile?: (file: File) => void;
+  onUploadLayerImage?: (file: File) => Promise<string>;
+  appearance?: BannerAppearance;
+  onSave?: () => void;
+  onCancel?: () => void;
+  saveLabel?: string;
+  saving?: boolean;
+  modeSwitch?: React.ReactNode;
+  textStyles?: SduiTextStyles;
+  selectedOverlayText?: string;
+  onSelectOverlayText?: (id: string) => void;
+  onDeleteOverlayLayer?: () => void;
+  onOverlayMessageChange?: (value: string) => void;
+  hiddenOverlayLayers?: string[];
+  overlayLayers?: BannerLayerLayout;
+  overlayOrder?: string[];
+  overlayColors?: { subtitle: string; message: string };
+  onOverlayLayersChange?: (layers: BannerLayerLayout) => void;
+  sheetHeightPercent?: number;
+  onSheetHeightChange?: (height: number) => void;
+  selectedTextLayers?: string[];
+  onSelectAllText?: () => void;
   previewDevice: "mobile" | "tablet" | "web";
   onPreviewDeviceChange: (device: "mobile" | "tablet" | "web") => void;
 };
 
 export function BannerPreviewEditor({
+  previewMode = "banner",
+  animationPreset = "none",
+  animationDurationMs = 320,
+  animationDelayMs = 0,
+  overlayMessage = "",
   placement,
   layers,
   onLayersChange,
@@ -474,15 +468,77 @@ export function BannerPreviewEditor({
   onBadgeChange,
   onCtaChange,
   heightPercent,
+  onHeightPercentChange,
+  onImageFile,
+  onUploadLayerImage,
+  appearance = defaultBannerAppearance,
+  onSave,
+  onCancel,
+  saveLabel = "Save banner",
+  saving = false,
+  modeSwitch,
+  textStyles = {},
+  selectedOverlayText = "title",
+  onSelectOverlayText,
+  onDeleteOverlayLayer,
+  onOverlayMessageChange,
+  hiddenOverlayLayers = [],
+  overlayLayers,
+  overlayOrder = ["image", "title", "subtitle", "message", "extra1", "extra2", "extra3", "cta"],
+  overlayColors,
+  onOverlayLayersChange,
+  sheetHeightPercent = 0,
+  onSheetHeightChange,
+  selectedTextLayers = [],
+  onSelectAllText,
   contentAlignment,
   imageUrl,
   previewDevice,
   onPreviewDeviceChange,
 }: BannerPreviewEditorProps) {
   const canvasRef = useRef<HTMLDivElement>(null);
+  const heightGesture = useRef<{ pointerId: number; y: number; value: number; scale: number } | null>(null);
+  const [imageDragOver, setImageDragOver] = useState(false);
+  const [showWebsite, setShowWebsite] = useState(false);
+  const [previewOnly, setPreviewOnly] = useState(false);
+  const [addLayerMenu, setAddLayerMenu] = useState(false);
+  const [uploadingLayer, setUploadingLayer] = useState(false);
+  const imageInput = useRef<HTMLInputElement>(null);
+  const layerImageInput = useRef<HTMLInputElement>(null);
+  const pendingImageLayer = useRef<BannerLayerId>("extra1");
+  const sheetResize = useRef<{ y: number; height: number; frameHeight: number } | null>(null);
+  const overlaySurface = useRef<HTMLDivElement>(null);
+  const uploadLayerImage = async (file: File, id: BannerLayerId) => {
+    if (!onUploadLayerImage) return;
+    setUploadingLayer(true);
+    try {
+      const src = await onUploadLayerImage(file);
+      if (previewMode !== "banner" && overlayLayers) onOverlayLayersChange?.({ ...overlayLayers, [id]: { ...overlayLayers[id], src, kind: "image", visible: true } });
+      else onLayersChange({ ...layers, [id]: { ...layers[id], src, kind: "image", visible: true } });
+    } finally {
+      setUploadingLayer(false);
+    }
+  };
+  useEffect(() => {
+    if (!onImageFile) return;
+    const pasteImage = (event: ClipboardEvent) => {
+      const file = Array.from(event.clipboardData?.files ?? []).find((entry) => entry.type.startsWith("image/"));
+      if (file) {
+        event.preventDefault();
+        const activeId = (previewMode === "banner" ? selectedLayer : selectedOverlayText) as BannerLayerId;
+        const activeLayers = previewMode === "banner" ? layers : overlayLayers;
+        if (activeId?.startsWith("extra") && activeLayers?.[activeId]?.kind === "image" && onUploadLayerImage) {
+          void uploadLayerImage(file, activeId).catch(() => {});
+        } else onImageFile(file);
+      }
+    };
+    window.addEventListener("paste", pasteImage);
+    return () => window.removeEventListener("paste", pasteImage);
+  });
   const gestureRef = useRef<{
     id: BannerLayerId;
     mode: "move" | "resize";
+    edge?: string;
     pointerId: number;
     x: number;
     y: number;
@@ -496,6 +552,37 @@ export function BannerPreviewEditor({
     setUncontrolledSelectedLayer(id);
     onSelectLayer?.(id);
   };
+  const addLayer = (kind: "text" | "image") => {
+    const activeLayers = previewMode === "banner" ? layers : overlayLayers;
+    if (!activeLayers) return;
+    const id = extraLayerIds.find((key) => !activeLayers[key].kind);
+    if (!id) return;
+    const z = Math.min(100, Math.max(...Object.values(activeLayers).map((layer) => layer.z)) + 1);
+    const next = { ...activeLayers, [id]: { x: 12, y: 12, width: 40, height: 20, z, visible: true, kind, text: kind === "text" ? "New text" : "", color: "#19375e", src: "" } };
+    if (previewMode === "banner") { onLayersChange(next); setSelectedLayer(id); }
+    else { onOverlayLayersChange?.(next); onSelectOverlayText?.(id); }
+    setAddLayerMenu(false);
+    setPreviewOnly(false);
+    if (kind === "image") {
+      pendingImageLayer.current = id;
+      layerImageInput.current?.click();
+    }
+  };
+  const deleteSelectedLayer = () => {
+    if (previewMode !== "banner") {
+      if (selectedOverlayText.startsWith("extra") && overlayLayers) {
+        const id = selectedOverlayText as BannerLayerId;
+        onOverlayLayersChange?.({ ...overlayLayers, [id]: { ...overlayLayers[id], kind: undefined, visible: false, text: "", src: "" } });
+        onSelectOverlayText?.("title");
+      } else onDeleteOverlayLayer?.();
+      return;
+    }
+    const layer = layers[selectedLayer];
+    onLayersChange({ ...layers, [selectedLayer]: selectedLayer.startsWith("extra")
+      ? { ...layer, visible: false, kind: undefined, text: "", src: "" }
+      : { ...layer, visible: false } });
+    setSelectedLayer("image");
+  };
   const [editingTextLayer, setEditingTextLayer] = useState<Exclude<BannerLayerId, "image"> | null>(null);
   const isHero = placement === "Home hero";
   const resolvedBackground = buildBannerBackgroundCss({
@@ -507,18 +594,20 @@ export function BannerPreviewEditor({
     gradientStopEnd,
     gradientCenterX,
     gradientCenterY,
+    fillOpacity: appearance.fillOpacity,
   });
 
-  const beginGesture = (event: React.PointerEvent, id: BannerLayerId, mode: "move" | "resize") => {
+  const beginGesture = (event: React.PointerEvent, id: BannerLayerId, mode: "move" | "resize", edge = "se") => {
     if (event.button !== 0 || !canvasRef.current) return;
     event.preventDefault();
     event.stopPropagation();
     const bounds = canvasRef.current.getBoundingClientRect();
-    canvasRef.current.setPointerCapture(event.pointerId);
+    (mode === "move" ? event.currentTarget : canvasRef.current).setPointerCapture(event.pointerId);
     setSelectedLayer(id);
     gestureRef.current = {
       id,
       mode,
+      edge,
       pointerId: event.pointerId,
       x: event.clientX,
       y: event.clientY,
@@ -533,20 +622,27 @@ export function BannerPreviewEditor({
     if (!gesture || gesture.pointerId !== event.pointerId) return;
     const deltaX = ((event.clientX - gesture.x) / gesture.canvasWidth) * 100;
     const deltaY = ((event.clientY - gesture.y) / gesture.canvasHeight) * 100;
-    onLayersChange({
-      ...layers,
-      [gesture.id]: gesture.mode === "move"
-        ? {
-            ...gesture.start,
-            x: Math.max(gesture.id === "image" ? -100 : 0, Math.min(gesture.id === "image" ? 100 : 100 - gesture.start.width, gesture.start.x + deltaX)),
-            y: Math.max(gesture.id === "image" ? -100 : 0, Math.min(gesture.id === "image" ? 100 : 100 - gesture.start.height, gesture.start.y + deltaY)),
-          }
-        : {
-            ...gesture.start,
-            width: Math.max(8, Math.min(gesture.id === "image" ? 200 : 100 - gesture.start.x, gesture.start.width + deltaX)),
-            height: Math.max(6, Math.min(gesture.id === "image" ? 200 : 100 - gesture.start.y, gesture.start.height + deltaY)),
-          },
-    });
+    const start = gesture.start;
+    const image = gesture.id === "image";
+    const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
+    let next = { ...start };
+    if (gesture.mode === "move") {
+      next.x = clamp(start.x + deltaX, image ? -100 : 0, image ? 100 : 100 - start.width);
+      next.y = clamp(start.y + deltaY, image ? -100 : 0, image ? 100 : 100 - start.height);
+    } else {
+      const edge = gesture.edge ?? "se";
+      if (edge.includes("e")) next.width = clamp(start.width + deltaX, 8, image ? 200 : 100 - start.x);
+      if (edge.includes("s")) next.height = clamp(start.height + deltaY, 6, image ? 200 : 100 - start.y);
+      if (edge.includes("w")) {
+        const shift = clamp(deltaX, Math.max((image ? -100 : 0) - start.x, start.width - (image ? 200 : 100)), start.width - 8);
+        next.x = start.x + shift; next.width = start.width - shift;
+      }
+      if (edge.includes("n")) {
+        const shift = clamp(deltaY, Math.max((image ? -100 : 0) - start.y, start.height - (image ? 200 : 100)), start.height - 6);
+        next.y = start.y + shift; next.height = start.height - shift;
+      }
+    }
+    onLayersChange({ ...layers, [gesture.id]: next });
   };
 
   const finishGesture = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -559,6 +655,7 @@ export function BannerPreviewEditor({
     <input
       autoFocus
       type="text"
+      onFocus={(event) => event.currentTarget.select()}
       className="banner-inline-text-input"
       value={currentValue}
       onPointerDown={(e) => e.stopPropagation()}
@@ -590,6 +687,14 @@ export function BannerPreviewEditor({
   };
 
   const renderLayerContent = (id: BannerLayerId) => {
+    if (id.startsWith("extra")) {
+      const layer = layers[id];
+      return layer.kind === "image" ? (layer.src
+        ? <img className="banner-editor-image" src={layer.src} alt="" draggable={false} style={{ objectFit: layer.fit || "contain" }} />
+        : <span className="extra-layer-placeholder">Add image URL</span>)
+        : editingTextLayer === id ? renderInlineEditor(id, layer.text ?? "", (text) => onLayersChange({ ...layers, [id]: { ...layer, text } }))
+        : <span style={{ color: layer.color || "#19375e", ...textStyleCss(textStyles[id]) }}>{layer.text || "New text"}</span>;
+    }
     if (id === "image") {
       const source = imageUrl || (isHero ? "/images/hair_bennar.png" : "");
       return source
@@ -601,20 +706,48 @@ export function BannerPreviewEditor({
     }
     if (id === "badge") {
       if (editingTextLayer === "badge") return renderInlineEditor("badge", badge, onBadgeChange);
-      return <span className="banner-editor-badge" style={{ backgroundColor: badgeColor, color: badgeTextColor }}>{badge || (isHero ? "Personal Care" : "Featured")}</span>;
+      return <span className="banner-editor-badge" style={{ backgroundColor: badgeColor, color: badgeTextColor, ...textStyleCss(textStyles.badge) }}>{badge || (isHero ? "Personal Care" : "Featured")}</span>;
     }
     if (id === "title") {
       if (editingTextLayer === "title") return renderInlineEditor("title", title, onTitleChange);
-      return <strong className={`banner-editor-title ${isHero ? "is-hero" : "is-card"}`} style={{ color: titleColor }}>
+      return <strong className={`banner-editor-title ${isHero ? "is-hero" : "is-card"}`} style={{ color: titleColor, ...textStyleCss(textStyles.title) }}>
         {renderRichTitle("Your hair care journey starts right here")}
       </strong>;
     }
     if (id === "subtitle") {
       if (editingTextLayer === "subtitle") return renderInlineEditor("subtitle", subtitle, onSubtitleChange);
-      return <span className="banner-editor-subtitle" style={{ color: subtitleColor }}>{subtitle.trim() || "Thoughtful care, made for your journey."}</span>;
+      return <span className="banner-editor-subtitle" style={{ color: subtitleColor, ...textStyleCss(textStyles.subtitle) }}>{subtitle.trim() || "Thoughtful care, made for your journey."}</span>;
     }
     if (editingTextLayer === "cta") return renderInlineEditor("cta", cta, onCtaChange);
-    return <span className="banner-editor-cta" style={{ backgroundColor: ctaColor, color: ctaTextColor }}>{cta.trim() || "Free Hair Test"}<span aria-hidden="true"> →</span></span>;
+    return <span className="banner-editor-cta" style={{ backgroundColor: ctaColor, color: ctaTextColor, ...textStyleCss(textStyles.cta) }}>{cta.trim() || "Free Hair Test"}<span aria-hidden="true"> →</span></span>;
+  };
+
+  const renderOverlayLayer = (id: string) => {
+    if (hiddenOverlayLayers.includes(id)) return null;
+    if (id === "image") return imageUrl ? <button key={id} type="button" aria-label="Select image layer" className="sdui-shared-preview-image"
+      style={{ backgroundImage: `url(${JSON.stringify(imageUrl)})` }} onClick={() => { onSelectOverlayText?.("image"); if (!previewOnly) imageInput.current?.click(); }} /> : null;
+    if (id.startsWith("extra") && overlayLayers) {
+      const layer = overlayLayers[id as BannerLayerId];
+      if (!layer?.kind || !layer.visible) return null;
+      if (layer.kind === "image") return <button key={id} type="button" className={`sdui-overlay-extra-image${selectedOverlayText === id ? " is-selected" : ""}`}
+        aria-label={`Select ${id} image`} onClick={() => { if (previewOnly) return; onSelectOverlayText?.(id); pendingImageLayer.current = id as BannerLayerId; layerImageInput.current?.click(); }}>
+        {layer.src ? <img src={layer.src} alt="" /> : "Choose image"}</button>;
+      if (previewOnly) return <div key={id} style={{ ...textStyleCss(textStyles[id]), color: layer.color }}>{layer.text}</div>;
+      return <SduiCanvasText key={id} name={id} value={layer.text ?? ""} placeholder="New text" style={textStyles[id]} color={layer.color} selected={selectedOverlayText === id || selectedTextLayers.includes(id)}
+        onSelect={() => onSelectOverlayText?.(id)} onChange={(text) => onOverlayLayersChange?.({ ...overlayLayers, [id]: { ...layer, text } })} />;
+    }
+    const fields: Record<string, [string, string, ((value: string) => void) | undefined]> = {
+      title: [title, "Your title", onTitleChange], subtitle: [subtitle, "Supporting text", onSubtitleChange],
+      message: [overlayMessage, "Add message", onOverlayMessageChange], cta: [cta, "Add button label", onCtaChange],
+    };
+    const field = fields[id];
+    if (!field) return null;
+    const [value, placeholder, change] = field;
+    const color = id === "subtitle" ? overlayColors?.subtitle : id === "message" ? overlayColors?.message : id === "cta" ? ctaTextColor : titleColor;
+    const background = id === "cta" ? ctaColor : undefined;
+    if (previewOnly) return value ? <div key={id} className={`sdui-canvas-text sdui-canvas-text--${id}`} style={{ ...textStyleCss(textStyles[id]), color, background }}>{value}</div> : null;
+    return <SduiCanvasText key={id} name={id} value={value} placeholder={placeholder} style={textStyles[id]} color={color} background={background}
+      selected={selectedOverlayText === id || selectedTextLayers.includes(id)} onSelect={() => onSelectOverlayText?.(id)} onChange={(next) => change?.(next)} />;
   };
 
   const deviceIndex = previewDevice === "mobile" ? 0 : previewDevice === "tablet" ? 1 : 2;
@@ -623,13 +756,16 @@ export function BannerPreviewEditor({
   const webJustifyContent = contentAlignment === "center" ? "center" : contentAlignment === "right" ? "flex-end" : "flex-start";
 
   return (
-    <section className={`banner-builder-preview banner-builder-preview--${previewDevice}`} id="banner-live-preview" aria-label="Banner preview canvas">
+    <section className={`banner-builder-preview banner-builder-preview--${previewDevice}`} id="banner-live-preview" aria-label="Live preview canvas">
       <div className="banner-preview-toolbar">
         <div className="banner-preview-toolbar-meta">
           <h3>Live app preview</h3>
-          <p>{previewDevice === "web" ? "Web preview matches portal.drhairindia.com desktop proportions." : isHero ? "Home hero uses the current Dr. Hair home screen proportions." : "Standard banner appears as a compact home feed card."}</p>
+          <p>{previewMode === "dialog" ? "Centered dialog on the home screen." : previewMode === "bottom_sheet" ? "Bottom sheet on the home screen." : previewDevice === "web" ? "Web preview matches desktop proportions." : isHero ? "Home hero uses the current Dr. Hair home screen proportions." : "Standard banner appears as a compact home feed card."}</p>
         </div>
+        {modeSwitch}
         <div className="banner-preview-toolbar-controls">
+          {!onSave && previewDevice === "web" && previewMode === "banner" && <button type="button" className="banner-preview-mode-toggle"
+            onClick={() => setShowWebsite((value) => !value)}>{showWebsite ? "Edit canvas" : "Website preview"}</button>}
           <span className="banner-viewport-chip" aria-label="Active preview frame dimensions">{dimensionLabel}</span>
           <div className="banner-preview-device-switch" role="group" aria-label="Preview device size">
             <span
@@ -644,267 +780,100 @@ export function BannerPreviewEditor({
         </div>
       </div>
 
-      <div className="banner-figma-stage">
-        {previewDevice === "web" ? (
-          <div className="banner-device-frame banner-device-frame--web" data-testid="banner-web-preview">
-            <div className="banner-web-topbar">
-              <div className="banner-web-dots"><span /><span /><span /></div>
-              <div className="banner-web-url">portal.drhairindia.com</div>
-            </div>
-            <div className="banner-web-navbar">
-              <strong className="banner-web-brand">Dr.Hair</strong>
-              <div className="banner-web-navlinks">
-                <span className="is-active">Home</span>
-                <span>Products</span>
-                <span>Reviews</span>
-                <span>Video Stories</span>
-                <span>About</span>
-                <span>Get App</span>
-              </div>
-              <span className="banner-web-navcta">Create account</span>
-            </div>
-
-            {isHero ? (
-              <>
-                <div
-                  className="banner-web-hero banner-web-hero--hero"
-                  style={{
-                    background: resolvedBackground,
-                    textAlign: contentAlignment,
-                  }}
-                >
-                  <div
-                    className={`banner-web-hero-copy${layers.image.visible === false ? " is-full" : ""}`}
-                    style={{ alignItems: webAlignItems }}
-                  >
-                    {layers.badge.visible && (
-                      <div
-                        data-banner-layer-id="badge"
-                        className={`banner-web-interactive banner-web-badge${selectedLayer === "badge" ? " is-selected" : ""}`}
-                        style={{ backgroundColor: badgeColor, color: badgeTextColor }}
-                        onClick={(e) => { e.stopPropagation(); setSelectedLayer("badge"); }}
-                        onDoubleClick={(e) => { e.stopPropagation(); setSelectedLayer("badge"); setEditingTextLayer("badge"); }}
-                      >
-                        {editingTextLayer === "badge"
-                          ? renderInlineEditor("badge", badge, onBadgeChange)
-                          : (badge || "Surgeon-led hair restoration")}
-                      </div>
-                    )}
-                    {layers.title.visible && (
-                      <h4
-                        data-banner-layer-id="title"
-                        className={`banner-web-interactive banner-web-title${selectedLayer === "title" ? " is-selected" : ""}`}
-                        style={{ color: titleColor }}
-                        onClick={(e) => { e.stopPropagation(); setSelectedLayer("title"); }}
-                        onDoubleClick={(e) => { e.stopPropagation(); setSelectedLayer("title"); setEditingTextLayer("title"); }}
-                      >
-                        {editingTextLayer === "title"
-                          ? renderInlineEditor("title", title, onTitleChange)
-                          : renderRichTitle("Hair transplant in Jaipur, by the surgeon you actually meet.")}
-                      </h4>
-                    )}
-                    {layers.subtitle.visible && (
-                      <p
-                        data-banner-layer-id="subtitle"
-                        className={`banner-web-interactive banner-web-subtitle${selectedLayer === "subtitle" ? " is-selected" : ""}`}
-                        style={{ color: subtitleColor }}
-                        onClick={(e) => { e.stopPropagation(); setSelectedLayer("subtitle"); }}
-                        onDoubleClick={(e) => { e.stopPropagation(); setSelectedLayer("subtitle"); setEditingTextLayer("subtitle"); }}
-                      >
-                        {editingTextLayer === "subtitle"
-                          ? renderInlineEditor("subtitle", subtitle, onSubtitleChange)
-                          : (subtitle.trim() || "Dr. Jai Bansal has performed more than 4,000 hair transplants over 15 years.")}
-                      </p>
-                    )}
-                    {layers.cta.visible && (
-                      <div
-                        className="banner-web-actions"
-                        style={{ justifyContent: webJustifyContent }}
-                      >
-                        <span
-                          data-banner-layer-id="cta"
-                          className={`banner-web-interactive banner-web-cta${selectedLayer === "cta" ? " is-selected" : ""}`}
-                          style={{ backgroundColor: ctaColor, color: ctaTextColor }}
-                          onClick={(e) => { e.stopPropagation(); setSelectedLayer("cta"); }}
-                          onDoubleClick={(e) => { e.stopPropagation(); setSelectedLayer("cta"); setEditingTextLayer("cta"); }}
-                        >
-                          {editingTextLayer === "cta"
-                            ? renderInlineEditor("cta", cta, onCtaChange)
-                            : <>{cta.trim() || "Start Free Hair Assessment"} →</>}
-                        </span>
-                        {secondaryCtaLabel?.trim() && (
-                          <span className="banner-web-cta-secondary" style={{ color: titleColor, borderColor: `${titleColor}33` }}>
-                            {secondaryCtaLabel.trim()}
-                          </span>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                  {layers.image.visible && (
-                    <div
-                      data-banner-layer-id="image"
-                      className={`banner-web-interactive banner-web-hero-media${selectedLayer === "image" ? " is-selected" : ""}`}
-                      onClick={(e) => { e.stopPropagation(); setSelectedLayer("image"); }}
-                    >
-                      <>
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={imageUrl || "/images/hair_bennar.png"}
-                          alt=""
-                          draggable={false}
-                          style={{ objectFit: layers.image.fit || "contain" }}
-                        />
-                      </>
-                      {trustTitle?.trim() && (
-                        <div className="banner-web-trust-pill">
-                          <strong>{trustTitle.trim()}</strong>
-                          {trustSubtitle?.trim() && <small>{trustSubtitle.trim()}</small>}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-                <div className="banner-web-metrics">
-                  <span><strong>4,000+</strong><small>Transplants</small></span>
-                  <span><strong>15+ Yrs</strong><small>Surgeon Led</small></span>
-                  <span><strong>4.8/5</strong><small>550+ Ratings</small></span>
-                </div>
-              </>
-            ) : (
-              <div className="banner-web-cards-grid" aria-label="Featured home content preview">
-                <article
-                  className="banner-web-card"
-                  style={{
-                    background: resolvedBackground,
-                    textAlign: contentAlignment,
-                  }}
-                >
-                  {layers.image.visible && (
-                    <div
-                      data-banner-layer-id="image"
-                      className={`banner-web-interactive banner-web-card-media${selectedLayer === "image" ? " is-selected" : ""}`}
-                      onClick={(e) => { e.stopPropagation(); setSelectedLayer("image"); }}
-                    >
-                      {imageUrl ? (
-                        /* eslint-disable-next-line @next/next/no-img-element */
-                        <img
-                          src={imageUrl}
-                          alt=""
-                          draggable={false}
-                          style={{ objectFit: layers.image.fit || "cover" }}
-                        />
-                      ) : (
-                        <div className="banner-editor-image-empty" aria-hidden="true" />
-                      )}
-                    </div>
-                  )}
-                  <div className="banner-web-card-scrim" aria-hidden="true" />
-                  <div
-                    className="banner-web-card-copy"
-                    style={{ alignItems: webAlignItems }}
-                  >
-                    {layers.badge.visible && (
-                      <div
-                        data-banner-layer-id="badge"
-                        className={`banner-web-interactive banner-web-badge${selectedLayer === "badge" ? " is-selected" : ""}`}
-                        style={{ backgroundColor: badgeColor, color: badgeTextColor }}
-                        onClick={(e) => { e.stopPropagation(); setSelectedLayer("badge"); }}
-                        onDoubleClick={(e) => { e.stopPropagation(); setSelectedLayer("badge"); setEditingTextLayer("badge"); }}
-                      >
-                        {editingTextLayer === "badge"
-                          ? renderInlineEditor("badge", badge, onBadgeChange)
-                          : (badge || "Featured")}
-                      </div>
-                    )}
-                    {layers.title.visible && (
-                      <h4
-                        data-banner-layer-id="title"
-                        className={`banner-web-interactive banner-web-card-title${selectedLayer === "title" ? " is-selected" : ""}`}
-                        style={{ color: titleColor }}
-                        onClick={(e) => { e.stopPropagation(); setSelectedLayer("title"); }}
-                        onDoubleClick={(e) => { e.stopPropagation(); setSelectedLayer("title"); setEditingTextLayer("title"); }}
-                      >
-                        {editingTextLayer === "title"
-                          ? renderInlineEditor("title", title, onTitleChange)
-                          : renderRichTitle("Your hair care journey starts right here")}
-                      </h4>
-                    )}
-                    {layers.subtitle.visible && (
-                      <p
-                        data-banner-layer-id="subtitle"
-                        className={`banner-web-interactive banner-web-card-subtitle${selectedLayer === "subtitle" ? " is-selected" : ""}`}
-                        style={{ color: subtitleColor }}
-                        onClick={(e) => { e.stopPropagation(); setSelectedLayer("subtitle"); }}
-                        onDoubleClick={(e) => { e.stopPropagation(); setSelectedLayer("subtitle"); setEditingTextLayer("subtitle"); }}
-                      >
-                        {editingTextLayer === "subtitle"
-                          ? renderInlineEditor("subtitle", subtitle, onSubtitleChange)
-                          : (subtitle.trim() || "Thoughtful care, made for your journey.")}
-                      </p>
-                    )}
-                    {layers.cta.visible && (
-                      <div
-                        className="banner-web-actions"
-                        style={{ justifyContent: webJustifyContent }}
-                      >
-                        <span
-                          data-banner-layer-id="cta"
-                          className={`banner-web-interactive banner-web-card-cta${selectedLayer === "cta" ? " is-selected" : ""}`}
-                          style={{ backgroundColor: ctaColor, color: ctaTextColor }}
-                          onClick={(e) => { e.stopPropagation(); setSelectedLayer("cta"); }}
-                          onDoubleClick={(e) => { e.stopPropagation(); setSelectedLayer("cta"); setEditingTextLayer("cta"); }}
-                        >
-                          {editingTextLayer === "cta"
-                            ? renderInlineEditor("cta", cta, onCtaChange)
-                            : <>{cta.trim() || "Explore"} →</>}
-                        </span>
-                        {secondaryCtaLabel?.trim() && (
-                          <span className="banner-web-cta-secondary" style={{ color: titleColor, borderColor: `${titleColor}33` }}>
-                            {secondaryCtaLabel.trim()}
-                          </span>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </article>
-                <div className="banner-web-card-placeholder" aria-hidden="true">
-                  <span className="banner-web-card-placeholder-line is-sm" />
-                  <span className="banner-web-card-placeholder-line is-lg" />
-                  <span className="banner-web-card-placeholder-line is-md" />
-                  <span className="banner-web-card-placeholder-pill" />
-                </div>
-              </div>
-            )}
-
-            <div className="banner-device-note">{placement} · Web home screen preview (portal.drhairindia.com) · Click layer to select; double-click text to edit</div>
+      <div className={`banner-figma-stage${imageDragOver ? " is-image-drag-over" : ""}`} tabIndex={-1}
+        onKeyDown={(event) => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "a" && !(event.target instanceof HTMLInputElement) && !(event.target instanceof HTMLTextAreaElement)) { event.preventDefault(); onSelectAllText?.(); } }}
+        onDragOver={(event) => { if (onImageFile && event.dataTransfer.types.includes("Files")) { event.preventDefault(); setImageDragOver(true); } }}
+        onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setImageDragOver(false); }}
+        onDrop={(event) => {
+          setImageDragOver(false);
+          const file = Array.from(event.dataTransfer.files).find((entry) => entry.type.startsWith("image/"));
+          const activeId = (previewMode === "banner" ? selectedLayer : selectedOverlayText) as BannerLayerId;
+          const activeLayers = previewMode === "banner" ? layers : overlayLayers;
+          if (file && activeId.startsWith("extra") && activeLayers?.[activeId]?.kind === "image" && onUploadLayerImage) {
+            event.preventDefault(); void uploadLayerImage(file, activeId).catch(() => {});
+          } else if (file && onImageFile) { event.preventDefault(); onImageFile(file); }
+        }}>
+        {onSave && <div className="figma-canvas-toolbar" role="toolbar" aria-label="Canvas tools">
+          <button type="button" title="Edit canvas" aria-label="Edit canvas" aria-pressed={!previewOnly} onClick={() => { setPreviewOnly(false); setShowWebsite(false); }}><MousePointer2 size={16} /></button>
+          <button type="button" title="Preview" aria-label="Preview" aria-pressed={previewOnly} onClick={() => setPreviewOnly((value) => !value)}><Eye size={16} /></button>
+          <button type="button" title="Select all text layers" aria-label="Select all text layers" onClick={onSelectAllText}><Type size={16} /></button>
+          <button type="button" title="Add image" aria-label="Add image" disabled={!onImageFile || saving} onClick={() => imageInput.current?.click()}><ImagePlus size={16} /></button>
+          <div className="figma-add-layer">
+            <button type="button" title="Add layer" aria-label="Add layer" aria-expanded={addLayerMenu} disabled={extraLayerIds.every((id) => Boolean((previewMode === "banner" ? layers : overlayLayers)?.[id].kind))} onClick={() => setAddLayerMenu((value) => !value)}><Plus size={16} /></button>
+            {addLayerMenu && <div className="figma-add-layer-menu">
+              <button type="button" onClick={() => addLayer("text")}>Text layer</button>
+              <button type="button" onClick={() => addLayer("image")}>Image layer</button>
+            </div>}
           </div>
+          <input id="sdui-main-image-input" ref={imageInput} type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif,image/gif,image/bmp" hidden
+            onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) onImageFile?.(file); }} />
+          <input id="sdui-extra-image-input" ref={layerImageInput} type="file" accept="image/*" hidden
+            onChange={(event) => {
+              const input = event.currentTarget;
+              const file = input.files?.[0];
+              const id = extraLayerIds.find((key) => key === input.dataset.layerId) ?? pendingImageLayer.current;
+              delete input.dataset.layerId;
+              input.value = "";
+              if (file) void uploadLayerImage(file, id).catch(() => {});
+            }} />
+          {((previewMode === "banner" ? selectedLayer : selectedOverlayText).startsWith("extra")) &&
+            (previewMode === "banner" ? layers[selectedLayer] : overlayLayers?.[selectedOverlayText as BannerLayerId])?.kind === "image" &&
+            <button type="button" aria-label="Upload layer image" title="Upload layer image" disabled={!onUploadLayerImage || uploadingLayer} onClick={() => { pendingImageLayer.current = (previewMode === "banner" ? selectedLayer : selectedOverlayText) as BannerLayerId; layerImageInput.current?.click(); }}><ImagePlus size={16} /></button>}
+          {!previewOnly && <button type="button" aria-label="Delete selected layer" title={selectedTextLayers.length ? "Select one layer to delete" : "Delete selected layer"} disabled={Boolean(selectedTextLayers.length)} onClick={deleteSelectedLayer}><Trash2 size={16} /></button>}
+          <span className="figma-toolbar-divider" />
+          <button type="button" title="Cancel" aria-label="Cancel" onClick={onCancel}><X size={16} /></button>
+          <button type="button" className="figma-toolbar-save" title={saveLabel} aria-label={saveLabel} disabled={saving || uploadingLayer} onClick={onSave}><Save size={16} /></button>
+        </div>}
+        {previewMode !== "banner" ? (
+          <SduiDeviceFrame device={previewDevice} hero mode={previewMode}>
+            <div className="banner-device-art banner-device-art--hero sdui-home-backdrop" aria-hidden="true">
+              <strong>Hair care made personal</strong>
+              <img src="/images/hair_bennar.png" alt="" />
+            </div>
+            <div className="sdui-shared-preview-scrim" data-testid="overlay-preview">
+              <div ref={overlaySurface} key={previewMode} className={`sdui-shared-preview-surface sdui-motion-${animationPreset}`} style={{ background: resolvedBackground, ...bannerAppearanceStyle(appearance), color: titleColor, textAlign: contentAlignment, animationDuration: `${animationDurationMs}ms`, animationDelay: `${animationDelayMs}ms`, ...(previewMode === "bottom_sheet" && sheetHeightPercent ? { minHeight: `${sheetHeightPercent}%` } : {}) }}>
+                {previewMode === "bottom_sheet" && <button type="button" className="sdui-sheet-resize" aria-label="Resize bottom sheet height"
+                  onPointerDown={(event) => {
+                    const frame = overlaySurface.current?.closest(".banner-device-frame");
+                    if (!frame || !overlaySurface.current || !onSheetHeightChange) return;
+                    event.currentTarget.setPointerCapture(event.pointerId);
+                    const frameHeight = frame.getBoundingClientRect().height;
+                    sheetResize.current = { y: event.clientY, height: overlaySurface.current.getBoundingClientRect().height / frameHeight * 100, frameHeight };
+                  }}
+                  onPointerMove={(event) => { const start = sheetResize.current; if (start) onSheetHeightChange?.(Math.round(Math.max(20, Math.min(90, start.height + (start.y - event.clientY) / start.frameHeight * 100)))); }}
+                  onPointerUp={() => { sheetResize.current = null; }} onPointerCancel={() => { sheetResize.current = null; }}
+                  onKeyDown={(event) => { if (event.key === "ArrowUp" || event.key === "ArrowDown") { event.preventDefault(); onSheetHeightChange?.(Math.max(20, Math.min(90, (sheetHeightPercent || 40) + (event.key === "ArrowUp" ? 1 : -1)))); } }}>
+                  <i className="sdui-sheet-handle" />
+                </button>}
+                {overlayOrder.map(renderOverlayLayer)}
+              </div>
+            </div>
+          </SduiDeviceFrame>
         ) : (
-          <div className={`banner-device-frame banner-device-frame--${previewDevice}`}>
-            <div className="banner-device-notch" />
-            <div className="banner-device-status"><span>9:41</span><span className="inline-flex items-center gap-1" aria-label="Signal, Wi-Fi, and battery"><Signal size={9} /><Wifi size={9} /><BatteryFull size={11} /></span></div>
-            <div className="banner-device-appbar"><Menu size={17} className="banner-device-menu" aria-hidden="true" /><strong>Dr. Hair</strong><Bell size={16} className="banner-device-bell" aria-hidden="true" /></div>
+          <SduiDeviceFrame device={previewDevice} hero={isHero} mode="banner">
             <div
               ref={canvasRef}
               className={`banner-device-art banner-device-art--${isHero ? "hero" : "card"}`}
               data-testid="banner-canvas"
-              style={{ "--banner-background": resolvedBackground, background: resolvedBackground, aspectRatio: `${previewDevice === "mobile" ? 390 : 768} / ${Math.round((previewDevice === "mobile" ? 844 : 1024) * heightPercent / 100)}` } as React.CSSProperties}
+              style={{ "--banner-background": resolvedBackground, background: resolvedBackground, ...bannerAppearanceStyle(appearance), aspectRatio: `${previewDevice === "mobile" ? 390 : previewDevice === "tablet" ? 768 : 1280} / ${Math.round((previewDevice === "mobile" ? 844 : previewDevice === "tablet" ? 1024 : 720) * heightPercent / 100)}` } as React.CSSProperties}
               onPointerMove={updateGesture}
               onPointerUp={finishGesture}
               onPointerCancel={finishGesture}
             >
               {(Object.keys(layerNames) as BannerLayerId[])
-                .filter((id) => layers[id].visible)
+                .filter((id) => layers[id].visible && (!id.startsWith("extra") || layers[id].kind))
                 .sort((a, b) => layers[a].z - layers[b].z)
                 .map((id) => {
                   const layout = layers[id];
-                  const isSelected = selectedLayer === id;
+                  const isSelected = (selectedLayer === id || selectedTextLayers.includes(id)) && !previewOnly && !(previewDevice === "web" && showWebsite);
                   return (
                     <div
                       key={id}
-                      className={`banner-editor-layer banner-editor-layer--${id}${isSelected ? " is-selected" : ""}`}
+                      className={`banner-editor-layer banner-editor-layer--${id}${isSelected ? " is-selected" : ""}${previewDevice === "web" && showWebsite ? " is-preview" : ""}`}
                       data-banner-layer-id={id}
                       data-testid={`banner-layer-${id}`}
                       aria-label={layerNames[id]}
+                      tabIndex={0}
                       style={{
                         left: `${layout.x}%`,
                         top: `${layout.y}%`,
@@ -917,23 +886,54 @@ export function BannerPreviewEditor({
                           textAlign: contentAlignment,
                         } : {}),
                       }}
-                      onPointerDown={(event) => beginGesture(event, id, "move")}
-                      onClick={() => setSelectedLayer(id)}
+                      onPointerDown={(event) => { if (!previewOnly && !(previewDevice === "web" && showWebsite)) beginGesture(event, id, "move"); }}
+                      onKeyDown={(event) => {
+                        if (previewOnly || event.target !== event.currentTarget || !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
+                        event.preventDefault();
+                        const step = event.altKey ? 0.1 : 1;
+                        const dx = event.key === "ArrowRight" ? step : event.key === "ArrowLeft" ? -step : 0;
+                        const dy = event.key === "ArrowDown" ? step : event.key === "ArrowUp" ? -step : 0;
+                        const image = id === "image";
+                        const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
+                        const next = event.shiftKey
+                          ? { ...layout, width: clamp(layout.width + dx, 8, image ? 200 : 100 - layout.x), height: clamp(layout.height + dy, 6, image ? 200 : 100 - layout.y) }
+                          : { ...layout, x: clamp(layout.x + dx, image ? -100 : 0, image ? 100 : 100 - layout.width), y: clamp(layout.y + dy, image ? -100 : 0, image ? 100 : 100 - layout.height) };
+                        onLayersChange({ ...layers, [id]: next });
+                      }}
+                      onClick={() => { if (!previewOnly) setSelectedLayer(id); }}
                       onDoubleClick={() => {
-                        if (id !== "image") setEditingTextLayer(id);
+                        if (!previewOnly && id !== "image" && (!id.startsWith("extra") || layers[id].kind === "text")) setEditingTextLayer(id);
                       }}
                     >
                       {renderLayerContent(id)}
-                      {isSelected && <button type="button" className="banner-editor-resize-handle" aria-label={`Resize ${layerNames[id]}`} onPointerDown={(event) => beginGesture(event, id, "resize")} />}
+                      {isSelected && !selectedTextLayers.length && ["nw", "n", "ne", "e", "se", "s", "sw", "w"].map((edge) =>
+                        <button key={edge} type="button" className={`banner-editor-resize-handle banner-resize-${edge}`}
+                          aria-label={edge === "se" ? `Resize ${layerNames[id]}` : `Resize ${layerNames[id]} ${edge}`}
+                          onPointerDown={(event) => beginGesture(event, id, "resize", edge)} />)}
                     </div>
                   );
                 })}
             </div>
-            {isHero
-              ? <div className="banner-device-below"><span /><span /><span /></div>
-              : <div className="banner-device-below banner-device-below--card"><span /><span /></div>}
-            <div className="banner-device-note">{placement} · Preview is scaled to the selected device · Double-click text to edit</div>
-          </div>
+            {onHeightPercentChange && !previewOnly && !(previewDevice === "web" && showWebsite) && <button type="button" className="banner-canvas-height-handle" aria-label="Resize banner height"
+              onPointerDown={(event) => {
+                if (!canvasRef.current || event.button !== 0) return;
+                event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId);
+                heightGesture.current = { pointerId: event.pointerId, y: event.clientY, value: heightPercent,
+                  scale: canvasRef.current.getBoundingClientRect().height / heightPercent };
+              }}
+              onPointerMove={(event) => {
+                const gesture = heightGesture.current;
+                if (!gesture || gesture.pointerId !== event.pointerId) return;
+                onHeightPercentChange(Math.max(18, Math.min(52, Math.round(gesture.value + (event.clientY - gesture.y) / gesture.scale))));
+              }}
+              onPointerUp={() => { heightGesture.current = null; }}
+              onPointerCancel={() => { heightGesture.current = null; }}
+              onKeyDown={(event) => {
+                if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+                  event.preventDefault(); onHeightPercentChange(Math.max(18, Math.min(52, heightPercent + (event.key === "ArrowDown" ? 1 : -1))));
+                }
+              }}><span /></button>}
+          </SduiDeviceFrame>
         )}
       </div>
     </section>

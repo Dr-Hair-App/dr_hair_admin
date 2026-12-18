@@ -60,8 +60,8 @@ describe("P0, P1, P2 Admin UI Audit Verification", () => {
     const code = await read("../src/features/operations/components/patient-assessment-detail-page.tsx");
 
     // 1. Separate permission flags for doctor review vs operator submission
-    assert.match(code, /canDoctorReview\s*=\s*permissions\.includes\(["']assessments\.review["']\)/, "canDoctorReview must require assessments.review");
-    assert.match(code, /canOperatorSubmit\s*=\s*permissions\.includes\(["']hair-tests\.submit["']\)/, "canOperatorSubmit must require hair-tests.submit");
+    assert.match(code, /canDoctorReview\s*=\s*isSuperAdmin\s*\|\|\s*permissions\.includes\(["']assessments\.review["']\)\s*\|\|\s*permissions\.includes\(["']reports\.approve["']\)/, "Doctor review requires an explicit review/approval permission or super-admin access");
+    assert.match(code, /canOperatorSubmit\s*=\s*isSuperAdmin\s*\|\|\s*permissions\.includes\(["']hair-tests\.submit["']\)/, "Operator submission requires submission permission or super-admin access");
 
     // 2. Approve Assessment button is strictly guarded by canDoctorReview
     assert.match(code, /\{canDoctorReview && assessment && assessment\.status !== ["']reviewed["']/, "Approval button must be guarded by canDoctorReview");

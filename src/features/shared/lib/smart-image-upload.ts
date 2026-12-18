@@ -100,12 +100,29 @@ async function decodeImage(file: File): Promise<ImageData> {
   }
 }
 
+async function loadWebpEncoder() {
+  const [{ default: encode, init }, { default: standardWasm }, { default: simdWasm }] = await Promise.all([
+    import("@jsquash/webp/encode.js"),
+    import("@jsquash/webp/codec/enc/webp_enc.wasm?url"),
+    import("@jsquash/webp/codec/enc/webp_enc_simd.wasm?url"),
+  ]);
+  // Resolve the encoder binary through the bundler, including in the dev worker.
+  await init({ locateFile: (name: string) => name.includes("simd") ? simdWasm : standardWasm });
+  return encode;
+}
+
+let webpEncoder: ReturnType<typeof loadWebpEncoder> | undefined;
+
 async function convertImageToLosslessWebp(file: File): Promise<File> {
   const imageData = await decodeImage(file);
   if (imageData.width * imageData.height > MAX_IMAGE_PIXELS) {
     throw new Error("The image dimensions exceed the 40 megapixel safety limit.");
   }
-  const { encode } = await import("@jsquash/webp");
+  webpEncoder ??= loadWebpEncoder().catch((error) => {
+    webpEncoder = undefined;
+    throw error;
+  });
+  const encode = await webpEncoder;
   const encoded = await encode(imageData, {
     lossless: 1,
     quality: 100,

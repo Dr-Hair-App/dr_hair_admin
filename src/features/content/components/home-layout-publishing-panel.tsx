@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import type { BannerContentItem } from "../types";
+import { useEffect, useState } from "react";
+import { HomeContentLibrary } from "./home-content-library";
 
 type LayoutState = { draftRevision: number; activeRevision: number; sections: unknown[] };
 type LayoutApiPayload = {
@@ -16,71 +16,21 @@ type LayoutApiPayload = {
 };
 const SURFACE = "mobile_home";
 
-export function HomeLayoutPublishingPanel({ banners, canEdit, canPublish, onToast }: {
-  banners: BannerContentItem[];
+export type EditableOverlay = { id: string; title: string; type: "dialog" | "bottom_sheet"; subtitle?: string; content?: string; imageUrl?: string; actionUrl?: string; metadata?: Record<string, unknown> };
+export function HomeLayoutPublishingPanel({ canEdit, canPublish, onToast, onEditOverlay, onEditBanner }: {
   canEdit: boolean;
   canPublish: boolean;
   onToast: (message: string) => void;
+  onEditOverlay: (item: EditableOverlay) => void;
+  onEditBanner: (item: Record<string, unknown>) => void;
 }) {
   const [layout, setLayout] = useState<LayoutState>({ draftRevision: 0, activeRevision: 0, sections: [] });
   const [busy, setBusy] = useState<"save" | "publish" | "rollback" | null>(null);
   const [error, setError] = useState("");
+  const [loaded, setLoaded] = useState(false);
+  const [confirmation, setConfirmation] = useState<"publish" | number | null>(null);
   const [history, setHistory] = useState<{ revision: number; createdAt?: string; createdBy?: string }[]>([]);
-  const sections = useMemo(() => {
-    const publishable = banners.filter((banner) => String(banner.status).toLowerCase() === "published");
-    const toItem = (banner: BannerContentItem) => ({
-      id: banner.id,
-      type: "banner",
-      title: banner.title,
-      subtitle: banner.subtitle,
-      imageUrl: banner.imageUrl,
-      actionUrl: banner.targetRoute,
-      status: "published",
-      sortOrder: banner.sortOrder ?? 0,
-      metadata: {
-        category: banner.category ?? banner.badge ?? "",
-        badge: banner.badge ?? banner.category ?? "",
-        ctaText: banner.ctaText,
-        bannerPlacement: banner.placement ?? "Home hero",
-        platforms: banner.platforms ?? ["web", "android", "ios"],
-        featuredOfferCode: banner.featuredOfferCode ?? "",
-        startsAt: banner.startsAt ?? "",
-        endsAt: banner.endsAt ?? "",
-        backgroundColor: banner.backgroundColor ?? "#fff7ed",
-        backgroundType: banner.backgroundType ?? "solid",
-        backgroundColorEnd: banner.backgroundColorEnd ?? "#fde68a",
-        gradientAngle: banner.gradientAngle ?? 135,
-        gradientStopStart: banner.gradientStopStart ?? 0,
-        gradientStopEnd: banner.gradientStopEnd ?? 100,
-        gradientCenterX: banner.gradientCenterX ?? 50,
-        gradientCenterY: banner.gradientCenterY ?? 50,
-        contentAlignment: banner.contentAlignment ?? "left",
-        ctaPosition: banner.ctaPosition ?? "below_text",
-        richTextTitle: banner.richTextTitle ?? false,
-        titleColor: banner.titleColor ?? (banner.placement === "Home card" ? "#ffffff" : "#19375e"),
-        titleAccentText: banner.titleAccentText ?? "",
-        titleAccentColor: banner.titleAccentColor ?? "#0b8980",
-        subtitleColor: banner.subtitleColor ?? (banner.placement === "Home card" ? "#ffffff" : "#465a70"),
-        badgeColor: banner.badgeColor ?? "#ffffff",
-        badgeTextColor: banner.badgeTextColor ?? "#1d5661",
-        ctaColor: banner.ctaColor ?? "#1a365d",
-        ctaTextColor: banner.ctaTextColor ?? "#ffffff",
-        secondaryCtaLabel: banner.secondaryCtaLabel ?? "",
-        secondaryActionUrl: banner.secondaryActionUrl ?? "",
-        ...(banner.trustTitle ? { trustTitle: banner.trustTitle } : {}),
-        ...(banner.trustSubtitle ? { trustSubtitle: banner.trustSubtitle } : {}),
-        heightPercent: banner.heightPercent ?? (banner.placement === "Home card" ? 26 : 34),
-        mediaAssets: banner.mediaAssets ?? null,
-        layers: banner.layers,
-      },
-    });
-    const hero = { id: "home-banners", type: "banner", order: 0, items: publishable.filter((item) => item.placement !== "Home card").map(toItem) };
-    const cards = { id: "home-cards", type: "banner", order: 1, items: publishable.filter((item) => item.placement === "Home card").map(toItem) };
-    const editorialSections = layout.sections.filter((section) =>
-      Boolean(section && typeof section === "object" && (section as { type?: unknown }).type !== "banner"),
-    );
-    return [hero, cards, ...editorialSections];
-  }, [banners, layout.sections]);
+  const sections = layout.sections;
 
   const load = async () => {
     const [draftResponse, historyResponse] = await Promise.all([
@@ -91,68 +41,18 @@ export function HomeLayoutPublishingPanel({ banners, canEdit, canPublish, onToas
     if (!draftResponse.ok) throw new Error(draft.message || "Home layout could not be loaded.");
     const data = draft.data || {};
     setLayout({ draftRevision: Number(data.draftRevision || 0), activeRevision: Number(data.activeRevision || 0), sections: Array.isArray(data.sections) ? data.sections : [] });
+    setLoaded(true);
     const historyPayload = (await historyResponse.json()) as LayoutApiPayload;
     if (historyResponse.ok) setHistory(Array.isArray(historyPayload?.data?.items) ? historyPayload.data.items : []);
   };
 
-  const publishedSignature = useMemo(
-    () =>
-      banners
-        .filter((banner) => String(banner.status).toLowerCase() === "published")
-        .map((banner) =>
-          JSON.stringify({
-            id: banner.id,
-            status: banner.status,
-            updated: banner.updated,
-            title: banner.title,
-            subtitle: banner.subtitle,
-            category: banner.category,
-            badge: banner.badge,
-            imageUrl: banner.imageUrl,
-            ctaText: banner.ctaText,
-            targetRoute: banner.targetRoute,
-            placement: banner.placement,
-            platforms: banner.platforms,
-            sortOrder: banner.sortOrder,
-            heightPercent: banner.heightPercent,
-            backgroundColor: banner.backgroundColor,
-            backgroundType: banner.backgroundType,
-            backgroundColorEnd: banner.backgroundColorEnd,
-            gradientAngle: banner.gradientAngle,
-            gradientStopStart: banner.gradientStopStart,
-            gradientStopEnd: banner.gradientStopEnd,
-            gradientCenterX: banner.gradientCenterX,
-            gradientCenterY: banner.gradientCenterY,
-            contentAlignment: banner.contentAlignment,
-            ctaPosition: banner.ctaPosition,
-            richTextTitle: banner.richTextTitle,
-            titleColor: banner.titleColor,
-            titleAccentText: banner.titleAccentText,
-            titleAccentColor: banner.titleAccentColor,
-            subtitleColor: banner.subtitleColor,
-            badgeColor: banner.badgeColor,
-            badgeTextColor: banner.badgeTextColor,
-            ctaColor: banner.ctaColor,
-            ctaTextColor: banner.ctaTextColor,
-            secondaryCtaLabel: banner.secondaryCtaLabel,
-            secondaryActionUrl: banner.secondaryActionUrl,
-            startsAt: banner.startsAt,
-            endsAt: banner.endsAt,
-            featuredOfferCode: banner.featuredOfferCode,
-            mediaAssets: banner.mediaAssets,
-            layers: banner.layers,
-          }),
-        )
-        .join("|"),
-    [banners],
-  );
   useEffect(() => {
     let cancelled = false;
     queueMicrotask(() => {
       if (!cancelled) void load().catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Home layout could not be loaded."));
     });
     return () => { cancelled = true; };
-  }, [publishedSignature]);
+  }, []);
 
   const saveDraft = async () => {
     const previewResponse = await fetch(`/api/admin/content/home/${SURFACE}/preview`, {
@@ -180,12 +80,12 @@ export function HomeLayoutPublishingPanel({ banners, canEdit, canPublish, onToas
   };
 
   const publish = async () => {
+    setConfirmation(null);
     setBusy("publish"); setError("");
     try {
-      await saveDraft();
       const response = await fetch(`/api/admin/content/home/${SURFACE}/publish`, {
         method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
-        body: JSON.stringify({ expectedActiveRevision: layout.activeRevision }),
+        body: JSON.stringify({ expectedActiveRevision: layout.activeRevision, expectedDraftRevision: layout.draftRevision }),
       });
       const result = (await response.json()) as LayoutApiPayload;
       if (!response.ok) throw new Error(result.message || "Home layout could not be published.");
@@ -197,6 +97,7 @@ export function HomeLayoutPublishingPanel({ banners, canEdit, canPublish, onToas
   };
 
   const rollback = async (revision: number) => {
+    setConfirmation(null);
     setBusy("rollback"); setError("");
     try {
       const response = await fetch(`/api/admin/content/home/${SURFACE}/rollback`, { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() }, body: JSON.stringify({ revision }) });
@@ -212,16 +113,53 @@ export function HomeLayoutPublishingPanel({ banners, canEdit, canPublish, onToas
   const bannerSections = sections as { id: string; items: unknown[] }[];
   const heroCount = bannerSections.find((section) => section.id === "home-banners")?.items.length ?? 0;
   const cardCount = bannerSections.find((section) => section.id === "home-cards")?.items.length ?? 0;
-  return <section className="mb-4 rounded-xl border border-teal-200 bg-teal-50/70 p-4" aria-label="Shared home publishing">
+  const overlayCount = layout.sections.reduce<number>((total, section) => {
+    if (!section || typeof section !== "object") return total;
+    const value = section as { type?: unknown; items?: unknown[] };
+    return ["dialog", "bottom_sheet"].includes(String(value.type)) ? total + (Array.isArray(value.items) ? value.items.length : 0) : total;
+  }, 0);
+  const changeItem = async (sectionId: string, itemId: string, duplicate: boolean) => {
+    setBusy("save");
+    try {
+      const next = sections.map((entry) => {
+        const section = entry as { id: string; items: { id: string; title?: string }[] };
+        if (section.id !== sectionId || !Array.isArray(section.items)) return entry;
+        const item = section.items.find((candidate) => candidate.id === itemId);
+        if (!item) throw new Error("This item no longer exists.");
+        const items = duplicate
+          ? [...section.items, { ...item, id: `item-${crypto.randomUUID()}`, title: ((item.title || "Untitled") + " copy").slice(0, 160) }]
+          : section.items.filter((candidate) => candidate.id !== itemId);
+        return { ...section, items };
+      });
+      const response = await fetch(`/api/admin/content/home/${SURFACE}/draft`, {
+        method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ expectedDraftRevision: layout.draftRevision, sections: next }),
+      });
+      const result = (await response.json()) as LayoutApiPayload;
+      if (!response.ok) throw new Error(result.message || "Draft update failed.");
+      await load();
+      onToast(duplicate ? "Item duplicated in the draft." : "Item removed from the draft.");
+    } catch (reason) { onToast(reason instanceof Error ? reason.message : "Draft update failed."); }
+    finally { setBusy(null); }
+  };
+  return <section className="home-layout-panel" aria-label="Shared home publishing">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div><div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-semibold text-slate-900">Home page publishing</h3><span className="rounded-full border border-teal-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-teal-800">Live revision {layout.activeRevision}</span></div><p className="mt-1 text-xs text-slate-600">Ready to publish: {heroCount} hero banners · {cardCount} home cards. One publish updates the website and apps.</p></div>
+      <div><div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-semibold text-slate-900">Home page publishing</h3><span className="rounded-full border border-teal-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-teal-800">Live revision {layout.activeRevision}</span></div><p className="mt-1 text-xs text-slate-600">Ready to publish: {heroCount} hero banners · {cardCount} home cards · {overlayCount} dialogs or sheets. One publish updates the website and apps.</p></div>
       <div className="flex flex-wrap gap-2">
         <button type="button" disabled={Boolean(busy) || !canEdit} onClick={() => void save()} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50">{busy === "save" ? "Checking & saving…" : "Save draft"}</button>
-        <button type="button" disabled={Boolean(busy) || !canPublish} onClick={() => void publish()} className="rounded-lg bg-teal-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{busy === "publish" ? "Checking & publishing…" : "Publish changes"}</button>
+        <button type="button" disabled={!loaded || !layout.draftRevision || Boolean(busy) || !canPublish} onClick={() => setConfirmation("publish")} className="rounded-lg bg-teal-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{busy === "publish" ? "Checking & publishing…" : "Review & publish"}</button>
       </div>
     </div>
     {heroCount === 0 && <p className="mt-3 rounded-lg border border-amber-200 bg-white/80 px-3 py-2 text-xs leading-5 text-slate-700">No hero banner is published yet. The website will show its default Dr. Hair hero until you add a banner below and publish these changes.</p>}
     {error && <p role="alert" className="mt-3 text-xs text-red-700">{error}</p>}
-    {history.length > 0 && <details className="mt-3 text-xs text-slate-600"><summary className="w-fit cursor-pointer font-medium">Revision history ({history.length})</summary><div className="mt-2 flex flex-wrap items-center gap-2">{history.slice(0, 5).map((entry) => <button type="button" key={entry.revision} disabled={busy || !canPublish || entry.revision === layout.activeRevision} onClick={() => void rollback(entry.revision)} className="rounded border border-slate-300 bg-white px-2 py-1 disabled:opacity-50">Restore revision {entry.revision}</button>)}</div></details>}
+    <HomeContentLibrary sections={sections} canEdit={canEdit} busy={!loaded || Boolean(busy)}
+      onEditBanner={onEditBanner} onEditOverlay={onEditOverlay}
+      onChange={(sectionId, itemId, duplicate) => void changeItem(sectionId, itemId, duplicate)} />
+    {history.length > 0 && <details className="mt-3 text-xs text-slate-600"><summary className="w-fit cursor-pointer font-medium">Revision history ({history.length})</summary><div className="mt-2 flex flex-wrap items-center gap-2">{history.map((entry) => <button type="button" key={entry.revision} disabled={Boolean(busy) || !canPublish || entry.revision === layout.activeRevision} onClick={() => setConfirmation(entry.revision)} className="rounded border border-slate-300 bg-white px-2 py-1 disabled:opacity-50">Restore revision {entry.revision}</button>)}</div></details>}
+    {confirmation !== null && <dialog open className="fixed inset-0 z-50 m-auto max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-xl" aria-label="Confirm publishing action">
+      <h3 className="font-semibold text-slate-900">{confirmation === "publish" ? "Publish saved home layout?" : `Restore revision ${confirmation}?`}</h3>
+      <p className="my-3 text-sm text-slate-600">{confirmation === "publish" ? `Publish saved draft revision ${layout.draftRevision} to the home experience.` : "This creates a new live revision from the selected version."}</p>
+      <div className="flex justify-end gap-3"><button type="button" onClick={() => setConfirmation(null)}>Cancel</button><button type="button" onClick={() => confirmation === "publish" ? void publish() : void rollback(confirmation)}>{confirmation === "publish" ? "Publish" : "Restore"}</button></div>
+    </dialog>}
   </section>;
 }

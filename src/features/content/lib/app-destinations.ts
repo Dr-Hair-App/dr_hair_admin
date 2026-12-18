@@ -1,4 +1,13 @@
-export type AppScreen = "hair_test" | "products" | "videos" | "reviews" | "clinic_appointment";
+export type AppScreen =
+  | "hair_test"
+  | "products"
+  | "videos"
+  | "reviews"
+  | "clinic_appointment"
+  | "wallet"
+  | "referrals"
+  | "orders"
+  | "notifications";
 
 export type AppDestination =
   | { type: "screen"; screen: AppScreen }
@@ -10,6 +19,10 @@ const screenRoutes: Record<AppScreen, string> = {
   videos: "/videos",
   reviews: "/reviews",
   clinic_appointment: "/clinic-appointment",
+  wallet: "/wallet",
+  referrals: "/referrals",
+  orders: "/orders",
+  notifications: "/notifications",
 };
 
 export function destinationFromRoute(route: string): AppDestination | null {

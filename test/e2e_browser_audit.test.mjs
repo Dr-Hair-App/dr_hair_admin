@@ -1,4 +1,4 @@
-import { describe, it } from 'node:test';
+import { describe, it, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { BASE_URL, getSuperAdminToken } from './test-helper.js';
@@ -7,6 +7,7 @@ const CHROME_PATH = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrom
 
 describe('8. Live Browser End-to-End Audit & A11y Verification', () => {
   let browser;
+  after(async () => { await browser?.close(); });
 
   it('Launches Headless Browser and audits Sign-in View across viewports', async () => {
     browser = await chromium.launch({
@@ -22,13 +23,13 @@ describe('8. Live Browser End-to-End Audit & A11y Verification', () => {
 
     // Navigate to Sign-in
     await page.goto(`${BASE_URL}/`, { waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(500);
 
     // Verify Sign-in elements
     const emailInput = page.locator('input[autocomplete="username"]');
     const passInput = page.locator('input[autocomplete="current-password"]');
     const submitBtn = page.locator('button[type="submit"]');
 
+    await emailInput.waitFor({ state: 'visible', timeout: 30000 });
     assert.ok(await emailInput.isVisible(), 'Email input should be visible');
     assert.ok(await passInput.isVisible(), 'Password input should be visible');
     assert.ok(await submitBtn.isVisible(), 'Submit button should be visible');
@@ -37,8 +38,8 @@ describe('8. Live Browser End-to-End Audit & A11y Verification', () => {
     await emailInput.fill('invalid-admin@drhair.in');
     await passInput.fill('wrong-password-123');
     await submitBtn.click();
-    await page.waitForTimeout(600);
     const errorMsg = page.locator('.signin-error, [role="alert"]');
+    await errorMsg.waitFor({ state: 'visible', timeout: 30000 });
     assert.ok(await errorMsg.isVisible(), 'Validation alert should display on invalid credentials');
 
     await context.close();
@@ -55,8 +56,7 @@ describe('8. Live Browser End-to-End Audit & A11y Verification', () => {
       {
         name: 'drhair_admin_session',
         value: adminToken,
-        domain: 'localhost',
-        path: '/',
+        url: BASE_URL,
         httpOnly: true,
         sameSite: 'Strict',
       },
@@ -95,6 +95,16 @@ describe('8. Live Browser End-to-End Audit & A11y Verification', () => {
       assert.equal(hasOverflow, false, `${panel.name} should not have horizontal overflow`);
     }
 
+    // Payment readiness uses the authenticated backend proxy and supports refresh.
+    await page.goto(`${BASE_URL}/?panel=payments`, { waitUntil: 'domcontentloaded' });
+    const readiness = page.getByRole('region', { name: 'Payment and delivery readiness' });
+    await readiness.waitFor({ state: 'visible' });
+    await readiness.getByText('Cashfree mode', { exact: true }).waitFor({ state: 'visible' });
+    const refreshResponse = page.waitForResponse(response =>
+      response.url().includes('/api/admin/commerce-readiness') && response.status() === 200);
+    await readiness.getByRole('button', { name: 'Refresh readiness' }).click();
+    await refreshResponse;
+
     // 3. Test Modals & Dialogs entry and escape
     // Test Add Video modal
     await page.goto(`${BASE_URL}/?panel=content`, { waitUntil: 'domcontentloaded' });
@@ -129,6 +139,5 @@ describe('8. Live Browser End-to-End Audit & A11y Verification', () => {
     assert.equal(mobileOverflow, false, 'Mobile overview should not have horizontal overflow');
 
     await context.close();
-    await browser.close();
   });
 });

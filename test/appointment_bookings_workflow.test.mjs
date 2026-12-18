@@ -6,8 +6,12 @@ describe('3. In-Clinic Appointment Bookings Workflow (/api/admin/appointments/*)
   const token = getSuperAdminToken();
   const authHeaders = getAuthHeaders(token);
   let createdAppointmentId = null;
-  // 11:00 AM IST on Wednesday Nov 25 2026 is 05:30:00 UTC
-  const testStartsAt = '2026-11-25T05:30:00.000Z';
+  // Pick a future weekday at 11:00 AM IST within the booking window.
+  const appointmentDay = new Date();
+  appointmentDay.setUTCDate(appointmentDay.getUTCDate() + 3);
+  while ([0, 6].includes(appointmentDay.getUTCDay())) appointmentDay.setUTCDate(appointmentDay.getUTCDate() + 1);
+  appointmentDay.setUTCHours(5, 30, 0, 0);
+  const testStartsAt = appointmentDay.toISOString();
 
   it('GET /api/admin/appointments rejects unauthenticated requests with 401', async () => {
     const res = await fetch(`${BASE_URL}/api/admin/appointments`);
