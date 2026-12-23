@@ -1,3 +1,4 @@
+import { fetchBackendUrl } from "@/app/api/_lib/backend";
 import { cookies } from "next/headers";
 import { ADMIN_SESSION_COOKIE, backendUrl, noStoreJson, readJson } from "../../_lib/backend";
 
@@ -8,7 +9,7 @@ async function adminToken() {
 export async function GET() {
   const token = await adminToken();
   try {
-    const upstream = await fetch(backendUrl("/api/v1/admin/coupons"), {
+    const upstream = await fetchBackendUrl(backendUrl("/api/v1/admin/coupons"), {
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         Accept: "application/json",
@@ -33,7 +34,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const upstream = await fetch(backendUrl("/api/v1/admin/coupons"), {
+    const upstream = await fetchBackendUrl(backendUrl("/api/v1/admin/coupons"), {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,

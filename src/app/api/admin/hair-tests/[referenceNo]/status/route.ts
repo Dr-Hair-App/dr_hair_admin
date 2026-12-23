@@ -1,3 +1,4 @@
+import { fetchBackendUrl } from "@/app/api/_lib/backend";
 import { cookies } from "next/headers";
 import { ADMIN_SESSION_COOKIE, backendUrl, noStoreJson, readJson } from "@/app/api/_lib/backend";
 
@@ -15,7 +16,7 @@ export async function PATCH(
   const { referenceNo } = await context.params;
   try {
     const body = await request.json();
-    const upstream = await fetch(
+    const upstream = await fetchBackendUrl(
       backendUrl(`/api/v1/admin/hair-tests/${encodeURIComponent(referenceNo)}/status`),
       {
         method: "PATCH",

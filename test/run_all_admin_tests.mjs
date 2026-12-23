@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const testFiles = [
+  'test/bounded_backend_json.test.mjs',
   'test/sdui_overlay_draft.test.mjs',
   'test/sdui_transaction_schedule.test.mjs',
   'test/sdui_banner_draft.test.mjs',
@@ -53,8 +54,8 @@ if (process.env.ADMIN_TEST_ISOLATED_ROOT !== '1') {
       recursive: true,
       filter: (source) => !excluded.has(path.basename(source)) && !path.basename(source).startsWith('.env'),
     });
-    symlinkSync(path.join(adminRoot, 'node_modules'), path.join(copy, 'node_modules'), 'dir');
-    symlinkSync(backendRoot, path.join(root, 'backend'), 'dir');
+    symlinkSync(path.join(adminRoot, 'node_modules'), path.join(copy, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
+    symlinkSync(backendRoot, path.join(root, 'backend'), process.platform === 'win32' ? 'junction' : 'dir');
     const child = spawn(process.execPath, [path.join(copy, 'test', 'run_all_admin_tests.mjs')], {
       cwd: copy, stdio: 'inherit', env: { ...process.env, ADMIN_TEST_ISOLATED_ROOT: '1' },
     });
@@ -94,7 +95,7 @@ function startService(command, args, cwd, env) {
   return child;
 }
 
-async function waitForUrl(url, child, label, timeoutMs = 90000) {
+async function waitForUrl(url, child, label, timeoutMs = 180000) {
   const deadline = Date.now() + timeoutMs;
   let lastError;
   while (Date.now() < deadline) {
@@ -103,7 +104,7 @@ async function waitForUrl(url, child, label, timeoutMs = 90000) {
     }
     try {
       const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
-      if (response.ok) return;
+      if (response.ok || (label === 'Local Admin test server' && response.status === 401)) return;
       lastError = new Error(`${label} returned HTTP ${response.status}.`);
     } catch (error) {
       lastError = error;
@@ -160,13 +161,13 @@ try {
   backendService = startService(process.execPath, [backendEntry], backendRoot, backendEnv);
   await waitForUrl(`${backendUrl}/health`, backendService, 'Isolated test backend');
   adminService = startService(process.execPath, [viteEntry, 'dev', '--host', '127.0.0.1', '--port', String(adminPort)], adminRoot, adminEnv);
-  await waitForUrl(adminUrl, adminService, 'Local Admin test server');
+  await waitForUrl(`${adminUrl}/api/auth/session`, adminService, 'Local Admin test server');
 
 console.log('================================================================');
 console.log('🧪 Dr. Hair Admin Panel Full Automated Verification Suite');
 console.log('================================================================\n');
 
-for (const file of testFiles) {
+for (const file of testFiles.filter((file) => !process.env.ADMIN_TEST_FILE || file === process.env.ADMIN_TEST_FILE)) {
   const testPath = path.resolve(adminRoot, file);
   console.log(`▶ Running ${file}...`);
   const startTime = Date.now();

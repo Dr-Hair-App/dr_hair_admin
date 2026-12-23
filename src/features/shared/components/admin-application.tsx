@@ -407,10 +407,6 @@ export function AdminApplication({
         return;
       }
       setPage(nextPage);
-      if (nextPage !== "patients") {
-        setSelectedPatientId(null);
-        setSelectedAssessmentRef(null);
-      }
       setGlobalSearch("");
       setDashboardAnchor("");
       const selectedDate =

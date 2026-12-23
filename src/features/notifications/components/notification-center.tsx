@@ -1,4 +1,5 @@
 "use client";
+import { readAdminObject } from "../../shared/lib/admin-json";
 
 import { useEffect, useMemo, useState } from "react";
 import { Activity, BellRing, CalendarDays, CheckCheck, ChevronRight, FileText, PackageCheck, UsersRound } from "lucide-react";
@@ -74,7 +75,7 @@ export function NotificationCenter({
           TTL_PROFILES.navigationShort,
           { forceRefresh: reloadKey > 0 },
         );
-        const body = await response.json().catch(() => ({}));
+        const body = await readAdminObject(response);
         if (!response.ok) throw new Error(typeof body.message === "string" ? body.message : "A notification source could not be loaded.");
         const data = body.data && typeof body.data === "object" ? body.data : {};
         const items = Array.isArray(data.items) ? data.items : Array.isArray(data) ? data : [];

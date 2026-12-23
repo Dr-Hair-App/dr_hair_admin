@@ -1,3 +1,4 @@
+import { fetchBackendUrl } from "@/app/api/_lib/backend";
 import { cookies } from "next/headers";
 import { ADMIN_SESSION_COOKIE, backendUrl, noStoreJson, readJson } from "../../_lib/backend";
 
@@ -10,7 +11,7 @@ export async function GET() {
   if (!token) return noStoreJson({ message: "Sign in to view patient reports." }, 401);
 
   try {
-    const upstream = await fetch(backendUrl("/api/v1/admin/reports"), {
+    const upstream = await fetchBackendUrl(backendUrl("/api/v1/admin/reports"), {
       headers: {
         Authorization: `Bearer ${token}`,
         Accept: "application/json",

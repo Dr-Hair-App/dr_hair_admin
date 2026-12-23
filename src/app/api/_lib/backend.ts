@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server.js";
+import { readBoundedJson } from "./bounded-json.ts";
 
 export const ADMIN_SESSION_COOKIE = "drhair_admin_session";
 
@@ -7,7 +8,6 @@ interface ServiceBinding {
 }
 
 let backendServicePromise: Promise<ServiceBinding | null> | null = null;
-let fetchIntercepted = false;
 
 async function getBackendService(): Promise<ServiceBinding | null> {
   if (backendServicePromise) return backendServicePromise;
@@ -26,50 +26,6 @@ async function getBackendService(): Promise<ServiceBinding | null> {
   return backendServicePromise;
 }
 
-// Intercept backend fetches so Cloudflare Worker-to-Worker loop protection (404)
-// is bypassed transparently via the BACKEND_SERVICE Service Binding.
-if (typeof globalThis !== "undefined" && !fetchIntercepted) {
-  fetchIntercepted = true;
-  const originalFetch = globalThis.fetch;
-  globalThis.fetch = async function (input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-    const urlString =
-      typeof input === "string"
-        ? input
-        : input instanceof URL
-        ? input.href
-        : typeof (input as Request)?.url === "string"
-        ? (input as Request).url
-        : "";
-
-    let isLocalBackend = false;
-    try {
-      const target = new URL(urlString);
-      isLocalBackend = target.hostname === "localhost" || target.hostname === "127.0.0.1";
-    } catch {
-      // Relative and malformed URLs continue through the existing binding path.
-    }
-
-    if (
-      process.env.NODE_ENV === "production" &&
-      !isLocalBackend &&
-      !urlString.includes("dr-hair-backend-testing") &&
-      (urlString.includes("dr-hair-backend") ||
-        urlString.includes("api.drhairindia.com") ||
-        urlString.includes("/api/v1/"))
-    ) {
-      try {
-        const service = await getBackendService();
-        if (service) {
-          return await service.fetch(input, init);
-        }
-      } catch {
-        // Fall back to native fetch
-      }
-    }
-    return originalFetch.call(this, input, init);
-  };
-}
-
 export function backendUrl(path: string) {
   const defaultOrigin =
     process.env.NODE_ENV === "production"
@@ -81,8 +37,25 @@ export function backendUrl(path: string) {
   return `${origin}${path}`;
 }
 
+export async function fetchBackendUrl(url: string, init: RequestInit = {}): Promise<Response> {
+  const contentType = new Headers(init.headers).get("content-type") || "";
+  const timeout = AbortSignal.timeout(/multipart|octet-stream/i.test(contentType) || init.body instanceof FormData ? 120_000 : 25_000);
+  const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
+  const options: RequestInit = { ...init, signal, redirect: "manual" };
+  const target = new URL(url);
+  const configured = new URL(backendUrl("/"));
+  if (target.origin !== configured.origin) throw new Error("Unexpected backend origin.");
+  if (process.env.NODE_ENV === "production" && !["localhost", "127.0.0.1"].includes(target.hostname)
+      && !target.hostname.includes("dr-hair-backend-testing")) {
+    const service = await getBackendService();
+    // Never resend a request after a service-binding failure. A write may have committed.
+    if (service) return service.fetch(url, options);
+  }
+  return fetch(url, options);
+}
+
 export async function fetchBackend(path: string, init?: RequestInit): Promise<Response> {
-  return fetch(backendUrl(path), init);
+  return fetchBackendUrl(backendUrl(path), init);
 }
 
 export function noStoreJson(body: unknown, status = 200, upstream?: Response) {
@@ -113,10 +86,11 @@ export function cacheableJson(
 
 export async function readJson(response: Response): Promise<Record<string, unknown>> {
   try {
-    const value: unknown = await response.json();
+    const value = await readBoundedJson(response, 16 * 1024 * 1024);
     return value && typeof value === "object" ? value as Record<string, unknown> : {};
-  } catch {
-    return {};
+  } catch (error) {
+    if (error instanceof SyntaxError) return {};
+    throw error;
   }
 }
 

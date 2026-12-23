@@ -101,13 +101,10 @@ async function decodeImage(file: File): Promise<ImageData> {
 }
 
 async function loadWebpEncoder() {
-  const [{ default: encode, init }, { default: standardWasm }, { default: simdWasm }] = await Promise.all([
-    import("@jsquash/webp/encode.js"),
-    import("@jsquash/webp/codec/enc/webp_enc.wasm?url"),
-    import("@jsquash/webp/codec/enc/webp_enc_simd.wasm?url"),
-  ]);
-  // Resolve the encoder binary through the bundler, including in the dev worker.
-  await init({ locateFile: (name: string) => name.includes("simd") ? simdWasm : standardWasm });
+  const { default: encode, init } = await import("@jsquash/webp/encode.js");
+  // Serve the encoder binaries as static assets in both Vite and the Worker.
+  // Dependency URLs can resolve to inaccessible paths in isolated dev servers.
+  await init({ locateFile: (name: string) => name.includes("simd") ? "/wasm/webp_enc_simd.wasm" : "/wasm/webp_enc.wasm" });
   return encode;
 }
 

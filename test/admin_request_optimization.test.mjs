@@ -108,9 +108,11 @@ describe("Admin Panel Request Optimization Verification (Milestone 2)", () => {
 
   it("operations-page.tsx detaches obsolete appointment-list consumers after navigation", async () => {
     const source = await read("../src/features/operations/components/operations-page.tsx");
+    const appointmentStart = source.indexOf('const response = await cachedFetch(');
+    assert.ok(appointmentStart >= 0);
     const appointmentEffect = source.slice(
-      source.indexOf('cachedFetch(\n          "/api/admin/appointments"'),
-      source.indexOf("}, [isPatient, reloadBookings]);"),
+      appointmentStart,
+      source.indexOf("}, [isPatient, reloadBookings]);", appointmentStart),
     );
     assert.match(appointmentEffect, /\{ signal: controller\.signal \}/);
     assert.match(appointmentEffect, /controller\.signal\.aborted \|\| !response\.ok/);

@@ -1,3 +1,4 @@
+import { fetchBackendUrl } from "@/app/api/_lib/backend";
 import { cookies } from "next/headers";
 import { ADMIN_SESSION_COOKIE, backendUrl, noStoreJson, readJson } from "../../../../../_lib/backend";
 
@@ -10,7 +11,7 @@ export async function PATCH(request: Request, { params }: RouteContext) {
   try { body = await request.json(); } catch { return noStoreJson({ message: "Send the review data as JSON." }, 400); }
   const { userId, checkInId } = await params;
   try {
-    const upstream = await fetch(backendUrl(`/api/v1/admin/users/${encodeURIComponent(userId)}/progress-checkins/${encodeURIComponent(checkInId)}`), {
+    const upstream = await fetchBackendUrl(backendUrl(`/api/v1/admin/users/${encodeURIComponent(userId)}/progress-checkins/${encodeURIComponent(checkInId)}`), {
       method: "PATCH",
       headers: { Authorization: `Bearer ${token}`, Accept: "application/json", "Content-Type": "application/json" },
       body: JSON.stringify(body),

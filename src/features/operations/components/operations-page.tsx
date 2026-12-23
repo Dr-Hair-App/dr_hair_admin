@@ -1,4 +1,5 @@
 "use client";
+import { readAdminObject } from "../../shared/lib/admin-json";
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -147,7 +148,7 @@ function CareOperationsPage({
       cachedFetch("/api/admin/appointments/billing", { signal: controller.signal }, TTL_PROFILES.schedule),
     ]).then(async ([scheduleResponse, billingResponse]) => {
       const [scheduleBody, billingBody] = await Promise.all([
-        scheduleResponse.json().catch(() => ({})), billingResponse.json().catch(() => ({})),
+        readAdminObject(scheduleResponse), readAdminObject(billingResponse),
       ]);
       if (!controller.signal.aborted && scheduleResponse.ok) {
         const schedule = scheduleBody.data && typeof scheduleBody.data === "object"
@@ -179,7 +180,7 @@ function CareOperationsPage({
           { signal: controller.signal },
           TTL_PROFILES.navigationShort,
         );
-        const result = await response.json().catch(() => ({}));
+        const result = await readAdminObject(response);
         if (controller.signal.aborted || !response.ok) return;
         const data = result.data && typeof result.data === "object" ? result.data : {};
         const items = Array.isArray(data.items) ? data.items : [];
@@ -225,7 +226,7 @@ function CareOperationsPage({
     if (isPatient) return;
     const controller = new AbortController();
     cachedFetch("/api/admin/appointments/closed-dates", { signal: controller.signal }, TTL_PROFILES.closedDates)
-      .then((res) => res.json())
+      .then((res) => readAdminObject(res))
       .then((result) => {
         const items = result?.data?.items;
         if (Array.isArray(items)) {
@@ -252,7 +253,7 @@ function CareOperationsPage({
         const response = await cachedFetch(`/api/admin/users?${params.toString()}`, {
           signal: controller.signal,
         }, TTL_PROFILES.navigationShort);
-        const result = await response.json().catch(() => ({}));
+        const result = await readAdminObject(response);
         if (!response.ok) throw new Error(result.message || "Patient profiles could not be loaded.");
         const data = result.data && typeof result.data === "object" ? result.data : {};
         const items = Array.isArray(data.items) ? data.items : [];
@@ -308,7 +309,7 @@ function CareOperationsPage({
         body: JSON.stringify({ date: newHolidayDate, reason: "Clinic closed" }),
         cache: "no-store",
       });
-      const result = await response.json().catch(() => ({}));
+      const result = await readAdminObject(response);
       if (!response.ok) {
         onToast(result.message || "Could not close this clinic date.");
         return;
@@ -329,7 +330,7 @@ function CareOperationsPage({
         method: "DELETE",
         cache: "no-store",
       });
-      const result = await response.json().catch(() => ({}));
+      const result = await readAdminObject(response);
       if (!response.ok) {
         onToast(result.message || `Could not reopen clinic date: ${date}`);
         return;
@@ -351,7 +352,7 @@ function CareOperationsPage({
         body: JSON.stringify({ status: nextOpdStatus }),
         cache: "no-store",
       });
-      const result = await response.json().catch(() => ({}));
+      const result = await readAdminObject(response);
       if (!response.ok) {
         onToast(result.message || "Could not update OPD status.");
         return;
@@ -386,7 +387,7 @@ function CareOperationsPage({
           body: JSON.stringify({ reason: "Clinic-approved appointment refund" }),
           cache: "no-store",
         });
-        const result = await response.json().catch(() => ({}));
+        const result = await readAdminObject(response);
         if (!response.ok) {
           onToast(result.message || "Could not request the Cashfree appointment refund.");
           return;
@@ -420,7 +421,7 @@ function CareOperationsPage({
         }),
         cache: "no-store",
       });
-      const result = await response.json().catch(() => ({}));
+      const result = await readAdminObject(response);
       if (!response.ok) {
         onToast(result.message || "Could not update payment status.");
         return;
@@ -530,7 +531,7 @@ function CareOperationsPage({
         body: JSON.stringify({ status }),
         cache: "no-store",
       });
-      const result = await response.json().catch(() => ({}));
+      const result = await readAdminObject(response);
       if (!response.ok) {
         onToast(result.message || "Could not update appointment status.");
         return;
@@ -617,7 +618,7 @@ function CareOperationsPage({
           }),
           cache: "no-store",
         });
-        const result = await response.json().catch(() => ({}));
+        const result = await readAdminObject(response);
         if (!response.ok) {
           onToast(result.message || "Could not reschedule appointment.");
           return;
@@ -641,7 +642,7 @@ function CareOperationsPage({
           }),
           cache: "no-store",
         });
-        const result = await response.json().catch(() => ({}));
+        const result = await readAdminObject(response);
         if (!response.ok) {
           onToast(result.message || "Could not schedule appointment.");
           return;
@@ -744,7 +745,7 @@ function CareOperationsPage({
         }),
         cache: "no-store",
       });
-      const result = await response.json().catch(() => ({}));
+      const result = await readAdminObject(response);
       if (!response.ok) {
         onToast(result.message || "Could not cancel appointment.");
         return;
@@ -994,6 +995,7 @@ function CareOperationsPage({
             </table>
           ) : (
             <AppointmentList
+              clinicDoctor={clinicDoctor}
               bookings={filteredBookings}
               onOpen={setDialog}
               onRecordPayment={openPaymentModal}
@@ -1923,7 +1925,8 @@ function nextAppointmentAction(booking: BookingRecord) {
   return { label: "Mark arrived", status: "Arrived" as const };
 }
 
-function AppointmentList({ bookings, onOpen, onRecordPayment, onAdvance }: {
+function AppointmentList({ bookings, clinicDoctor, onOpen, onRecordPayment, onAdvance }: {
+  clinicDoctor: string;
   bookings: BookingRecord[];
   onOpen: (booking: BookingRecord) => void;
   onRecordPayment: (booking: BookingRecord) => void;

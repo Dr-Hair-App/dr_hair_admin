@@ -1,3 +1,4 @@
+import { fetchBackendUrl } from "@/app/api/_lib/backend";
 import { cookies } from "next/headers";
 import { ADMIN_SESSION_COOKIE, backendUrl, fetchBackend, noStoreJson, readJson } from "../../_lib/backend";
 import { forwardAdminMediaMultipart } from "../forward-admin-media-multipart.js";
@@ -7,7 +8,7 @@ export async function GET(request: Request) {
   if (!token) return noStoreJson({ message: "Sign in to view app content." }, 401);
   const query = new URL(request.url).searchParams.toString();
   try {
-    const upstream = await fetch(backendUrl(`/api/v1/admin/content${query ? `?${query}` : ""}`), {
+    const upstream = await fetchBackendUrl(backendUrl(`/api/v1/admin/content${query ? `?${query}` : ""}`), {
       headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
       cache: "no-store",
     });
@@ -32,7 +33,7 @@ export async function POST(request: Request) {
     } catch {
       return noStoreJson({ message: "Send app content as JSON or multipart form data." }, 400);
     }
-    const upstream = await fetch(backendUrl("/api/v1/admin/content"), {
+    const upstream = await fetchBackendUrl(backendUrl("/api/v1/admin/content"), {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,

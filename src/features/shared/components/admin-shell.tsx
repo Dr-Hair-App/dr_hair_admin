@@ -1,4 +1,5 @@
 "use client";
+import { readAdminObject } from "../../shared/lib/admin-json";
 
 import {
   Bell,
@@ -21,7 +22,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { HeaderSearch } from "./header-search";
 import { MobileAdminNavigation } from "./mobile-admin-navigation";
 import { Modal } from "./ui";
-import { visibleNavigation, type PanelFeatureAccess } from "../lib/permissions";
+import { canAccessPage, visibleNavigation, type PanelFeatureAccess } from "../lib/permissions";
 import type {
   AdminDashboardSummary,
   AdminPermissionId,
@@ -30,6 +31,9 @@ import type {
 } from "../types";
 
 const pageLabels: Record<PageKey, string> = {
+  payments: "Payments",
+  accounts: "Admin accounts",
+  "patient-accounts": "Patient accounts",
   overview: "Overview",
   patients: "Patients & assessments",
   catalog: "Commerce",
@@ -151,7 +155,7 @@ export function AdminShell({
     if (!settingsModalOpen) return;
     const controller = new AbortController();
     fetch("/api/admin/health", { cache: "no-store", signal: controller.signal })
-      .then((response) => response.json().then((body) => ({ response, body })))
+      .then((response) => readAdminObject(response).then((body) => ({ response, body })))
       .then(({ response, body }) => {
         if (!controller.signal.aborted)
           setBackendHealth(
@@ -548,6 +552,9 @@ export function AdminShell({
               {showSearch && (
                 <HeaderSearch
                   page={page}
+                  searchPatients={canAccessPage(role, "patients", panelAccess, permissions)}
+                  searchProducts={role === "super-admin" || (permissions.includes("products.manage") && panelAccess?.catalog !== false)}
+                  searchBookings={canAccessPage(role, "bookings", panelAccess, permissions)}
                   globalSearch={globalSearch}
                   onSearchChange={onSearchChange}
                   onNavigate={onPageChange}

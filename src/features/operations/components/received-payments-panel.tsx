@@ -1,4 +1,5 @@
 "use client";
+import { readAdminObject } from "../../shared/lib/admin-json";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Copy, CreditCard, DollarSign, RefreshCw, Search, ShoppingBag, Stethoscope } from "lucide-react";
@@ -74,7 +75,7 @@ export function ReceivedPaymentsPanel({ onToast }: { onToast: (message: string) 
         cache: "no-store",
         signal: controller.signal,
       });
-      const json = await res.json().catch(() => ({})) as {
+      const json = await readAdminObject(res) as {
         message?: string;
         data?: { items?: PaymentItem[]; summary?: PaymentSummary; pagination?: { totalPages?: number } };
       };

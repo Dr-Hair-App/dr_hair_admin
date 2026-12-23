@@ -1,3 +1,4 @@
+import { fetchBackendUrl } from "@/app/api/_lib/backend";
 import { backendUrl, noStoreJson, readJson } from "../../_lib/backend";
 
 export async function POST(request: Request) {
@@ -8,7 +9,7 @@ export async function POST(request: Request) {
     return noStoreJson({ message: "Send inquiry details as JSON." }, 400);
   }
   try {
-    const upstream = await fetch(backendUrl("/api/v1/support/inquiries"), {
+    const upstream = await fetchBackendUrl(backendUrl("/api/v1/support/inquiries"), {
       method: "POST",
       headers: {
         Accept: "application/json",

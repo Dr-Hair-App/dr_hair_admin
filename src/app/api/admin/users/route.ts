@@ -1,3 +1,4 @@
+import { fetchBackendUrl } from "@/app/api/_lib/backend";
 import { backendUrl, noStoreJson, readJson } from "../../_lib/backend";
 import { getAdminToken } from "./_helpers";
 
@@ -15,7 +16,7 @@ export async function GET(request: Request) {
   try {
     const queryString = query.toString();
     const suffix = queryString ? `?${queryString}` : "";
-    const upstream = await fetch(backendUrl(`/api/v1/admin/users${suffix}`), {
+    const upstream = await fetchBackendUrl(backendUrl(`/api/v1/admin/users${suffix}`), {
       headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
       cache: "no-store",
     });
@@ -33,7 +34,7 @@ export async function POST(request: Request) {
   let body: unknown;
   try { body = await request.json(); } catch { return noStoreJson({ message: "Send patient details as JSON." }, 400); }
   try {
-    const upstream = await fetch(backendUrl("/api/v1/admin/users"), {
+    const upstream = await fetchBackendUrl(backendUrl("/api/v1/admin/users"), {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, Accept: "application/json", "Content-Type": "application/json" },
       body: JSON.stringify(body),

@@ -1,3 +1,4 @@
+import { fetchBackendUrl } from "@/app/api/_lib/backend";
 import { cookies } from "next/headers";
 import { ADMIN_SESSION_COOKIE, backendUrl, noStoreJson, readJson } from "../../../_lib/backend";
 
@@ -9,7 +10,7 @@ export async function GET() {
   const token = await adminToken();
   if (!token) return noStoreJson({ message: "Sign in to view uploaded videos." }, 401);
   try {
-    const upstream = await fetch(backendUrl("/api/v1/admin/media/videos"), {
+    const upstream = await fetchBackendUrl(backendUrl("/api/v1/admin/media/videos"), {
       headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
       cache: "no-store",
     });
@@ -29,7 +30,7 @@ export async function POST(request: Request) {
     return noStoreJson({ message: "Send the uploaded asset URL or ID and video title." }, 400);
   }
   try {
-    const upstream = await fetch(backendUrl("/api/v1/admin/media/videos"), {
+    const upstream = await fetchBackendUrl(backendUrl("/api/v1/admin/media/videos"), {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,

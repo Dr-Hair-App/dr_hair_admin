@@ -1,4 +1,5 @@
 "use client";
+import { readAdminObject } from "../../shared/lib/admin-json";
 
 import { useEffect, useState } from "react";
 import { CalendarClock, Plus, RefreshCw, Save, Trash2 } from "lucide-react";
@@ -33,7 +34,7 @@ export function AppointmentScheduleControl({ onToast, onAudit = () => {}, onUpda
     let active = true;
     cachedFetch("/api/admin/appointments/schedule", undefined, TTL_PROFILES.schedule)
       .then(async (response) => {
-        const body = await response.json().catch(() => ({}));
+        const body = await readAdminObject(response);
         if (!response.ok) throw new Error(body.message || "Clinic schedule could not be loaded.");
         return body.data || {};
       })
@@ -79,7 +80,7 @@ export function AppointmentScheduleControl({ onToast, onAudit = () => {}, onUpda
         method: "PUT", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(schedule),
       });
-      const body = await response.json().catch(() => ({}));
+      const body = await readAdminObject(response);
       if (!response.ok) throw new Error(body.message || "Clinic schedule could not be saved.");
       invalidateCache("/api/admin/appointments/schedule");
       const data = body.data || {};

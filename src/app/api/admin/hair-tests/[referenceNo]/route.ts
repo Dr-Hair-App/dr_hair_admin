@@ -1,3 +1,4 @@
+import { fetchBackendUrl } from "@/app/api/_lib/backend";
 import { cookies } from "next/headers";
 import { ADMIN_SESSION_COOKIE, backendUrl, noStoreJson, readJson } from "../../../_lib/backend";
 
@@ -19,7 +20,7 @@ export async function GET(request: Request, { params }: RouteContext) {
   if (!token) return noStoreJson({ message: "Sign in to view assessment." }, 401);
   const { referenceNo } = await params;
   try {
-    const upstream = await fetch(backendUrl(`/api/v1/admin/hair-tests/${encodeURIComponent(referenceNo)}`), {
+    const upstream = await fetchBackendUrl(backendUrl(`/api/v1/admin/hair-tests/${encodeURIComponent(referenceNo)}`), {
       headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
       cache: "no-store",
     });
@@ -40,7 +41,7 @@ export async function PATCH(request: Request, { params }: RouteContext) {
     return noStoreJson({ message: "Send assessment updates as JSON." }, 400);
   }
   try {
-    const upstream = await fetch(backendUrl(`/api/v1/admin/hair-tests/${encodeURIComponent(referenceNo)}`), {
+    const upstream = await fetchBackendUrl(backendUrl(`/api/v1/admin/hair-tests/${encodeURIComponent(referenceNo)}`), {
       method: "PATCH",
       headers: {
         Authorization: `Bearer ${token}`,

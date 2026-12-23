@@ -1,3 +1,4 @@
+import { fetchBackendUrl } from "@/app/api/_lib/backend";
 import { cookies } from "next/headers";
 import { ADMIN_SESSION_COOKIE, backendUrl, noStoreJson, readJson } from "../../_lib/backend";
 
@@ -9,7 +10,7 @@ export async function GET() {
   const token = await adminToken();
   if (!token) return noStoreJson({ message: "Sign in as Super Admin to view team accounts." }, 401);
   try {
-    const upstream = await fetch(backendUrl("/api/v1/admin/accounts"), {
+    const upstream = await fetchBackendUrl(backendUrl("/api/v1/admin/accounts"), {
       headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
       cache: "no-store",
     });
@@ -52,7 +53,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const upstream = await fetch(backendUrl("/api/v1/admin/accounts"), {
+    const upstream = await fetchBackendUrl(backendUrl("/api/v1/admin/accounts"), {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,

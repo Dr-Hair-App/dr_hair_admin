@@ -387,7 +387,7 @@ export async function cachedFetch(
   const existingInFlight = inFlightRequests.get(cacheKey);
   if (existingInFlight && !forceRefresh) {
     try {
-      const response = await responseForCaller(existingInFlight, init?.signal);
+      const response = await responseForCaller(existingInFlight, init?.signal ?? undefined);
       record(response, "coalesced");
       return response;
     } catch (error) {
@@ -407,7 +407,7 @@ export async function cachedFetch(
     true,
   );
   try {
-    const response = await responseForCaller(fetchRequest, init?.signal);
+    const response = await responseForCaller(fetchRequest, init?.signal ?? undefined);
     record(response, forceRefresh ? "refresh" : "miss");
     return response;
   } catch (error) {

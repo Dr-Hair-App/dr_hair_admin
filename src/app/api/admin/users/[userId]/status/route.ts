@@ -1,3 +1,4 @@
+import { fetchBackendUrl } from "@/app/api/_lib/backend";
 import { cookies } from "next/headers";
 import { ADMIN_SESSION_COOKIE, backendUrl, noStoreJson, readJson } from "../../../../_lib/backend";
 
@@ -26,7 +27,7 @@ export async function PATCH(request: Request, { params }: RouteContext) {
   }
 
   try {
-    const upstream = await fetch(backendUrl(`/api/v1/admin/users/${encodeURIComponent(userId)}/status`), {
+    const upstream = await fetchBackendUrl(backendUrl(`/api/v1/admin/users/${encodeURIComponent(userId)}/status`), {
       method: "PATCH",
       headers: {
         Authorization: `Bearer ${token}`,

@@ -1,4 +1,5 @@
 "use client";
+import { readAdminObject } from "../../shared/lib/admin-json";
 
 import { useState } from "react";
 import { BadgePercent, Check, Copy, Plus, TicketPercent, Trash2, WandSparkles } from "lucide-react";
@@ -60,14 +61,14 @@ export function CouponsPanel({ coupons, products, onCouponsChange, onToast }: { 
         body: JSON.stringify(newCoupon),
       });
       if (res.ok) {
-        const body = await res.json();
+        const body = await readAdminObject(res);
         const created = body.data?.coupon || newCoupon;
         onCouponsChange((current) => [created, ...current]);
         setOpen(false);
         onToast(`${newCoupon.code} is created and live at checkout.`);
         return;
       }
-      const error = await res.json().catch(() => ({}));
+      const error = await readAdminObject(res);
       onToast(error.message || "Could not create coupon. Please try again.");
     } catch {
       onToast("Coupon service is unavailable. Please try again.");

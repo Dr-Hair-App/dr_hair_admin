@@ -1,4 +1,5 @@
 "use client";
+import { readAdminObject } from "../../shared/lib/admin-json";
 
 // The project deliberately disables framework image optimization for direct R2/FCM image URLs.
 /* eslint-disable @next/next/no-img-element */
@@ -122,7 +123,7 @@ export function NotificationsPanel({ onToast, onAudit }: { onToast: (message: st
             name: String(item.name ?? item.title ?? ""),
             sku: typeof item.sku === "string" ? item.sku : undefined,
           }))
-          .filter((item): item is ProductDestinationOption => Boolean(item.id && item.name));
+          .filter((item) => Boolean(item.id && item.name));
         if (!controller.signal.aborted) {
           setProducts(nextProducts);
           setProductId((current) => nextProducts.some((product) => product.id === current) ? current : "");
@@ -163,7 +164,8 @@ export function NotificationsPanel({ onToast, onAudit }: { onToast: (message: st
               createdAt: new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(new Date((typeof item.created_at === "string" || typeof item.created_at === "number") ? item.created_at : Date.now())),
               scheduledAt: item.scheduledAt ? new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(item.scheduledAt as string)) : undefined,
               imageUrl: typeof item.imageUrl === "string" ? item.imageUrl : (typeof item.image_url === "string" ? item.image_url : undefined),
-              destination: typeof item.destination === "string" ? item.destination : undefined,
+              destination: isRecord(item.destination) && typeof item.destination.type === "string"
+                ? { type: item.destination.type, screen: typeof item.destination.screen === "string" ? item.destination.screen : undefined, entityId: typeof item.destination.entityId === "string" ? item.destination.entityId : undefined } : undefined,
             };
           });
         if (!controller.signal.aborted) setRecords(mapped);
@@ -235,7 +237,7 @@ export function NotificationsPanel({ onToast, onAudit }: { onToast: (message: st
         body: JSON.stringify(payload),
       });
 
-      const json = await res.json().catch(() => ({}));
+      const json = await readAdminObject(res);
 
       if (!res.ok) {
         onToast(json?.message || "Could not process notification. Please try again.");

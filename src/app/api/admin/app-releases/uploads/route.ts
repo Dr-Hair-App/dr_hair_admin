@@ -1,3 +1,4 @@
+import { fetchBackendUrl } from "@/app/api/_lib/backend";
 import { cookies } from "next/headers";
 import { ADMIN_SESSION_COOKIE, backendUrl, noStoreJson, readJson } from "@/app/api/_lib/backend";
 
@@ -8,7 +9,7 @@ export async function POST(request: Request) {
   let body: unknown;
   try { body = await request.json(); } catch { return noStoreJson({ message: "Invalid upload details." }, 400); }
   try {
-    const upstream = await fetch(backendUrl("/api/v1/admin/app-releases/uploads"), {
+    const upstream = await fetchBackendUrl(backendUrl("/api/v1/admin/app-releases/uploads"), {
       method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: JSON.stringify(body), cache: "no-store",
     });

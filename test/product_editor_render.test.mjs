@@ -1,9 +1,10 @@
+import { resolveChromePath } from './chrome-path.mjs';
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { chromium } from "playwright";
 
 const BASE_URL = process.env.ADMIN_TEST_BASE_URL || "http://localhost:3001";
-const CHROME_PATH = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+const CHROME_PATH = resolveChromePath();
 
 describe("product editor render regression", () => {
   it("opens the Add Product editor with mocked API data", async (t) => {

@@ -31,7 +31,7 @@ export function AppManagement({
   permissions: AdminPermissionId[];
   onAudit: (action: string, target: string) => void;
   features: FeatureRecord[];
-  onFeaturesChange: (features: FeatureRecord[]) => void;
+  onFeaturesChange: React.Dispatch<React.SetStateAction<FeatureRecord[]>>;
   panelAccess: PanelFeatureAccess;
   onPanelAccessChange: (id: string, enabled: boolean) => void;
 }) {

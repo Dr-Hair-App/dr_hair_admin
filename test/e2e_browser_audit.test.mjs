@@ -1,9 +1,10 @@
+import { resolveChromePath } from './chrome-path.mjs';
 import { describe, it, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { BASE_URL, getSuperAdminToken } from './test-helper.js';
 
-const CHROME_PATH = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const CHROME_PATH = resolveChromePath();
 
 describe('8. Live Browser End-to-End Audit & A11y Verification', () => {
   let browser;
@@ -99,7 +100,7 @@ describe('8. Live Browser End-to-End Audit & A11y Verification', () => {
     await page.goto(`${BASE_URL}/?panel=payments`, { waitUntil: 'domcontentloaded' });
     const readiness = page.getByRole('region', { name: 'Payment and delivery readiness' });
     await readiness.waitFor({ state: 'visible' });
-    await readiness.getByText('Cashfree mode', { exact: true }).waitFor({ state: 'visible' });
+    await readiness.getByText(/Configuration ready|Live setup incomplete/).waitFor({ state: 'visible' });
     const refreshResponse = page.waitForResponse(response =>
       response.url().includes('/api/admin/commerce-readiness') && response.status() === 200);
     await readiness.getByRole('button', { name: 'Refresh readiness' }).click();

@@ -1,3 +1,4 @@
+import { fetchBackendUrl } from "@/app/api/_lib/backend";
 import { cookies } from "next/headers";
 import { ADMIN_SESSION_COOKIE, backendUrl, noStoreJson, readJson } from "../../../../_lib/backend";
 
@@ -12,7 +13,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     body = {};
   }
   try {
-    const upstream = await fetch(backendUrl(`/api/v1/admin/treatments/${encodeURIComponent(id)}/withdraw`), {
+    const upstream = await fetchBackendUrl(backendUrl(`/api/v1/admin/treatments/${encodeURIComponent(id)}/withdraw`), {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,

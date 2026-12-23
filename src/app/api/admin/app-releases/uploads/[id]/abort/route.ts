@@ -1,3 +1,4 @@
+import { fetchBackendUrl } from "@/app/api/_lib/backend";
 import { cookies } from "next/headers";
 import { ADMIN_SESSION_COOKIE, backendUrl, noStoreJson, readJson } from "@/app/api/_lib/backend";
 
@@ -8,7 +9,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const { id } = await context.params;
   if (!/^upload_[A-Za-z0-9_-]{20,64}$/.test(id)) return noStoreJson({ message: "Invalid APK upload." }, 400);
   try {
-    const upstream = await fetch(backendUrl(`/api/v1/admin/app-releases/uploads/${encodeURIComponent(id)}/abort`), {
+    const upstream = await fetchBackendUrl(backendUrl(`/api/v1/admin/app-releases/uploads/${encodeURIComponent(id)}/abort`), {
       method: "POST", headers: { Authorization: `Bearer ${token}` }, cache: "no-store",
     });
     return noStoreJson(await readJson(upstream), upstream.status, upstream);

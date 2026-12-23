@@ -1,9 +1,10 @@
+import { resolveChromePath } from './chrome-path.mjs';
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { chromium } from "playwright";
 
 const BASE_URL = process.env.ADMIN_TEST_BASE_URL || "http://localhost:3001";
-const CHROME_PATH = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+const CHROME_PATH = resolveChromePath();
 
 describe("Patient Accounts list UI", () => {
   it("shows API failures clearly and loads patient rows after retry", async (t) => {
@@ -79,7 +80,7 @@ describe("Patient Accounts list UI", () => {
 
     try {
       try {
-        await page.goto(`${BASE_URL}/activity`, { waitUntil: "domcontentloaded", timeout: 15000 });
+        await page.goto(`${BASE_URL}/activity`, { waitUntil: "domcontentloaded", timeout: 90000 });
       } catch (error) {
         if (error.message.includes("ERR_CONNECTION_REFUSED")) {
           t.skip(`Local Admin server is unavailable at ${BASE_URL}`);

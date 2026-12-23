@@ -1,4 +1,5 @@
 "use client";
+import { readAdminObject } from "../../shared/lib/admin-json";
 
 import { BadgePercent, Package, ShoppingBag, TrendingUp } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -53,7 +54,7 @@ export function ProductManagement({ onToast, permissions, panelAccess, globalSea
       setCouponsLoading(true);
       return fetch("/api/admin/coupons", { cache: "no-store", signal: controller.signal })
       .then(async (res) => {
-        const body = await res.json().catch(() => ({}));
+        const body = await readAdminObject(res);
         if (!res.ok) throw new Error(typeof body.message === "string" ? body.message : "Coupon records could not be loaded.");
         const items = body?.data?.coupons || body?.data;
         if (Array.isArray(items)) {
@@ -77,7 +78,7 @@ export function ProductManagement({ onToast, permissions, panelAccess, globalSea
     setProductsError("");
     return fetch("/api/admin/products?limit=100&status=all", { cache: "no-store", signal: controller.signal })
       .then(async (res) => {
-        const body = await res.json().catch(() => ({}));
+        const body = await readAdminObject(res);
         if (!res.ok) throw new Error(typeof body.message === "string" ? body.message : "Products could not be loaded.");
         const items = body?.data?.items || body?.data;
         if (Array.isArray(items)) {

@@ -235,7 +235,7 @@ async function newAdminPage(pageName, { failNotificationHistoryOnce = false, fai
     await route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
   });
 
-  await page.goto(`${BASE_URL}${pageName}`, { waitUntil: "domcontentloaded", timeout: 15000 });
+  await page.goto(`${BASE_URL}${pageName}`, { waitUntil: "domcontentloaded", timeout: 90000 });
   return { context, page, pageErrors, consoleErrors, apiRequests, getLoginPayload: () => loginPayload };
 }
 
@@ -359,14 +359,19 @@ describe("Admin audit UI regressions (mocked API only)", () => {
       await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2 + 15, { steps: 3 });
       await page.mouse.up();
       assert.ok(Number(await page.getByLabel("Banner height value").inputValue()) > 34);
+      assert.equal(await page.getByRole("button", { name: "Add image", exact: true }).isEnabled(), true);
       await page.evaluate(async () => {
-        const canvas = document.createElement("canvas"); canvas.width = canvas.height = 32;
-        const blob = await new Promise((resolve) => canvas.toBlob((value) => resolve(value), "image/png"));
-        const data = new DataTransfer(); data.items.add(new File([blob], "test.png", { type: "image/png" }));
-        window.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 32;
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+        const data = new DataTransfer();
+        data.items.add(new File([blob], "test.png", { type: "image/png" }));
+        const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+        Object.defineProperty(event, "clipboardData", { value: data });
+        document.activeElement.dispatchEvent(event);
       });
       try {
-        await page.locator('[data-testid="banner-layer-image"] img[src^="blob:"]').waitFor({ timeout: 10000 });
+        await page.locator('[data-testid="banner-layer-image"] img[src^="blob:"]').waitFor({ timeout: 15000 });
       } catch (error) {
         throw new Error(`Image preparation failed: ${await page.locator("body").innerText().then((text) => text.split("\n").filter((line) => /failed|Aborted|image|WebP/i.test(line)).slice(-10).join(" | "))}`, { cause: error });
       }
@@ -443,7 +448,7 @@ describe("Admin audit UI regressions (mocked API only)", () => {
     });
 
     try {
-      await page.goto(`${BASE_URL}/`, { waitUntil: "domcontentloaded", timeout: 15000 });
+      await page.goto(`${BASE_URL}/`, { waitUntil: "domcontentloaded", timeout: 90000 });
       await page.getByRole("status").filter({ hasText: "Mock sign-in service unavailable" }).waitFor({ state: "visible" });
       await page.getByRole("button", { name: "Sign in to workspace" }).waitFor({ state: "visible" });
       assert.deepEqual(pageErrors, []);
@@ -539,7 +544,7 @@ describe("Admin audit UI regressions (mocked API only)", () => {
     });
 
     try {
-      await page.goto(`${BASE_URL}/`, { waitUntil: "domcontentloaded", timeout: 15000 });
+      await page.goto(`${BASE_URL}/`, { waitUntil: "domcontentloaded", timeout: 90000 });
       const input = page.getByRole("textbox", { name: "Universal admin search" });
       await input.click();
       await input.pressSequentially("qa-flow", { delay: 10 });

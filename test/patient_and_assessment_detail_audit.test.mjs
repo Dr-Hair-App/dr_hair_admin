@@ -1,3 +1,4 @@
+import { resolveChromePath } from './chrome-path.mjs';
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
@@ -5,7 +6,7 @@ import { describe, it, before, after } from "node:test";
 import { chromium } from "playwright";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
-const CHROME_PATH = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+const CHROME_PATH = resolveChromePath();
 const TEST_PORT = 3099;
 const BASE_URL = `http://127.0.0.1:${TEST_PORT}`;
 

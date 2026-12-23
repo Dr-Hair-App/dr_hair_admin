@@ -1,3 +1,4 @@
+import { fetchBackendUrl } from "@/app/api/_lib/backend";
 import { cookies } from "next/headers";
 import { ADMIN_SESSION_COOKIE, backendUrl, noStoreJson, readJson } from "../../_lib/backend";
 
@@ -6,7 +7,7 @@ export async function GET(request: Request) {
   if (!token) return noStoreJson({ message: "Sign in to view care plans." }, 401);
   const { search } = new URL(request.url);
   try {
-    const upstream = await fetch(backendUrl(`/api/v1/admin/care-plans${search}`), {
+    const upstream = await fetchBackendUrl(backendUrl(`/api/v1/admin/care-plans${search}`), {
       headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
       cache: "no-store",
     });
@@ -26,7 +27,7 @@ export async function POST(request: Request) {
     return noStoreJson({ message: "Send care plan details as JSON." }, 400);
   }
   try {
-    const upstream = await fetch(backendUrl("/api/v1/admin/care-plans"), {
+    const upstream = await fetchBackendUrl(backendUrl("/api/v1/admin/care-plans"), {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,

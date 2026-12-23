@@ -1,3 +1,4 @@
+import { fetchBackendUrl } from "@/app/api/_lib/backend";
 import { cookies } from "next/headers";
 import { ADMIN_SESSION_COOKIE, backendUrl, cacheableJson, noStoreJson, readJson } from "@/app/api/_lib/backend";
 
@@ -14,7 +15,7 @@ export async function GET(request: Request) {
   const query = platform ? `?platform=${encodeURIComponent(platform)}` : "";
 
   try {
-    const upstream = await fetch(backendUrl(`/api/v1/admin/features${query}`), {
+    const upstream = await fetchBackendUrl(backendUrl(`/api/v1/admin/features${query}`), {
       headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
     });
     const data = await readJson(upstream);

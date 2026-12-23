@@ -1,4 +1,5 @@
 "use client";
+import { readAdminObject } from "../../shared/lib/admin-json";
 
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Building2, CreditCard, DollarSign, Info, RefreshCw, Save, Sparkles } from "lucide-react";
@@ -26,13 +27,19 @@ export function AppointmentBillingControl({
 
   useEffect(() => {
     let active = true;
-    cachedFetch("/api/admin/appointments/billing", undefined, TTL_PROFILES.schedule)
+    cachedFetch("/api/admin/appointments/billing", undefined, TTL_PROFILES.schedule, { forceRefresh: reloadBilling > 0 })
       .then(async (res) => {
         if (!res.ok) throw new Error("Could not load appointment billing settings.");
-        return res.json();
+        const json = await readAdminObject(res);
+        if (!json.data || typeof json.data !== "object" || Array.isArray(json.data) ||
+            !("configured" in json.data || "consultation_fee" in json.data || "payment_required" in json.data)) {
+          throw new Error("Invalid appointment billing response.");
+        }
+        return json;
       })
       .then((json) => {
         if (!active) return;
+        setBillingLoadError("");
         const data = json.data || {};
         const payAtClinic = data.pay_at_clinic_enabled != null
           ? Boolean(data.pay_at_clinic_enabled)
@@ -111,6 +118,7 @@ export function AppointmentBillingControl({
       });
 
       if (res.ok) {
+        setBillingLoadError("");
         invalidateCache("/api/admin/appointments/billing");
         setIsConfigured(true);
         const modeDesc = payAtClinicEnabled && onlinePayEnabled
@@ -124,7 +132,7 @@ export function AppointmentBillingControl({
           "Appointment Billing",
         );
       } else {
-        const err = await res.json().catch(() => ({}));
+        const err = await readAdminObject(res);
         onToast(err.message || "Failed to save appointment billing.");
       }
     } catch {

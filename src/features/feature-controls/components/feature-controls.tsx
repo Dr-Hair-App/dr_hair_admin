@@ -1,4 +1,5 @@
 "use client";
+import { readAdminObject } from "../../shared/lib/admin-json";
 
 import { AlertCircle, BellRing, CalendarDays, CheckCircle2, ClipboardCheck, FileCheck2, FileText, Home, LockKeyhole, MapPin, Package, ShoppingBag, Star, UsersRound, Video } from "lucide-react";
 import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
@@ -59,7 +60,7 @@ export function FeatureControls({
     )
       .then(async (appResponse) => {
         if (!appResponse.ok) throw new Error("Feature settings could not be loaded.");
-        return appResponse.json();
+        return readAdminObject(appResponse);
       })
       .then((appPayload) => {
         if (!active) return;
@@ -107,7 +108,7 @@ export function FeatureControls({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ enabled: newEnabled, ...(target.kind === "panel" ? { platform: "admin", group: "Admin panel access" } : {}) }),
       });
-      const payload = await response.json().catch(() => ({}));
+      const payload = await readAdminObject(response);
       if (!response.ok || payload?.status === "error") throw new Error(payload?.message || "Could not save this setting.");
       if (target.kind === "app") {
         onFeaturesChange((current) => current.map((item) => item.id === target.id ? { ...item, enabled: newEnabled } : item));
@@ -150,7 +151,7 @@ export function FeatureControls({
           allow_travel_opt_in: locationTarget.mode === "cities" ? locationTarget.allowTravelOptIn : false,
         }),
       });
-      const payload = await response.json().catch(() => ({}));
+      const payload = await readAdminObject(response);
       if (!response.ok || payload?.status === "error") throw new Error(payload?.message || "Could not save location rules.");
       onFeaturesChange((current) => current.map((item) => item.id === locationTarget.id ? {
         ...item,

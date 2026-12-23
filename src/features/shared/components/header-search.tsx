@@ -23,6 +23,9 @@ import type { PageKey } from "../types";
 
 export interface HeaderSearchProps {
   page: PageKey;
+  searchPatients: boolean;
+  searchProducts: boolean;
+  searchBookings: boolean;
   globalSearch: string;
   onSearchChange: (value: string) => void;
   onNavigate: (page: PageKey) => void;
@@ -93,6 +96,9 @@ const adminScreens: ScreenShortcut[] = [
 ];
 
 const screenPlaceholders: Record<PageKey, string> = {
+  payments: "Search payments...",
+  accounts: "Search admin accounts...",
+  "patient-accounts": "Search patient accounts...",
   overview: "Search patients, products, appointments... (⌘K)",
   patients: "Search patients by name, phone, email, ID... (⌘K)",
   catalog: "Search products, SKU, category, price... (⌘K)",
@@ -110,6 +116,9 @@ type FilterCategory = "all" | "patients" | "products" | "bookings" | "pages";
 
 export function HeaderSearch({
   page,
+  searchPatients,
+  searchProducts,
+  searchBookings,
   globalSearch,
   onSearchChange,
   onNavigate,
@@ -211,7 +220,7 @@ export function HeaderSearch({
       }
 
       // Check in-memory cache for recent search results
-      const cacheKey = trimmed.toLowerCase();
+      const cacheKey = `${Number(searchPatients)}${Number(searchProducts)}${Number(searchBookings)}:${trimmed.toLowerCase()}`;
       const cached = searchCacheRef.current.get(cacheKey);
       if (cached) {
         setPatients(cached.patients);
@@ -231,18 +240,18 @@ export function HeaderSearch({
       try {
         const queryParam = encodeURIComponent(trimmed);
         const [usersRes, productsRes, appointmentsRes] = await Promise.allSettled([
-          fetch(`/api/admin/users?search=${queryParam}&limit=5`, {
+          searchPatients ? fetch(`/api/admin/users?search=${queryParam}&limit=5`, {
             signal: controller.signal,
             cache: "no-store",
-          }),
-          fetch(`/api/admin/products?search=${queryParam}&limit=5`, {
+          }) : Promise.resolve(new Response(null, { status: 403 })),
+          searchProducts ? fetch(`/api/admin/products?search=${queryParam}&limit=5`, {
             signal: controller.signal,
             cache: "no-store",
-          }),
-          fetch(`/api/admin/appointments?search=${queryParam}&limit=5`, {
+          }) : Promise.resolve(new Response(null, { status: 403 })),
+          searchBookings ? fetch(`/api/admin/appointments?search=${queryParam}&limit=5`, {
             signal: controller.signal,
             cache: "no-store",
-          }),
+          }) : Promise.resolve(new Response(null, { status: 403 })),
         ]);
 
         if (controller.signal.aborted || requestId !== requestIdRef.current) return;
@@ -309,7 +318,7 @@ export function HeaderSearch({
         }
       }
     },
-    []
+    [searchPatients, searchProducts, searchBookings]
   );
 
   // Debounced input change (350ms debounce, min length 2, decoupled onSearchChange)

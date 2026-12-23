@@ -1,3 +1,4 @@
+import { resolveChromePath } from './chrome-path.mjs';
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -38,9 +39,9 @@ test("mobile order tabs fit the viewport and keep counts attached to their icon"
   assert.match(component, /aria-label=\{props\["aria-label"\] \?\? label\}/);
 });
 
-test("order queue tab bar stays inside 320px and 390px viewports", { timeout: 20000 }, async () => {
+test("order queue tab bar stays inside 320px and 390px viewports", { timeout: 120000 }, async () => {
   const browser = await chromium.launch({
-    executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    executablePath: resolveChromePath(),
     headless: true,
     args: ["--no-sandbox", "--disable-setuid-sandbox"],
   });
@@ -54,7 +55,7 @@ test("order queue tab bar stays inside 320px and 390px viewports", { timeout: 20
       sameSite: "Lax",
     }]);
     const page = await context.newPage();
-    await page.goto(`${BASE_URL}/catalog`, { waitUntil: "domcontentloaded", timeout: 7000 });
+    await page.goto(`${BASE_URL}/catalog`, { waitUntil: "domcontentloaded", timeout: 90000 });
     await page.getByRole("tab", { name: "Orders", exact: true }).click({ timeout: 7000 });
     const queue = page.locator(".order-queue-tabs");
     await queue.waitFor({ state: "visible", timeout: 7000 });

@@ -1,3 +1,4 @@
+import { fetchBackendUrl } from "@/app/api/_lib/backend";
 import { cookies } from "next/headers";
 import { ADMIN_SESSION_COOKIE, backendUrl, noStoreJson, readJson } from "../../../../_lib/backend";
 
@@ -15,7 +16,7 @@ export async function POST(
     return noStoreJson({ message: "Send diet meal details as JSON." }, 400);
   }
   try {
-    const upstream = await fetch(
+    const upstream = await fetchBackendUrl(
       backendUrl(`/api/v1/admin/users/${encodeURIComponent(userId)}/diet-plan`),
       {
         method: "POST",

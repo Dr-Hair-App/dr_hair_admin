@@ -1,3 +1,4 @@
+import { fetchBackendUrl } from "@/app/api/_lib/backend";
 import { cookies } from "next/headers";
 import { ADMIN_SESSION_COOKIE, backendUrl, noStoreJson, readJson } from "@/app/api/_lib/backend";
 
@@ -18,7 +19,7 @@ async function handleUpdate(request: Request, context: { params: Promise<{ id: s
   }
 
   try {
-    const upstream = await fetch(backendUrl(`/api/v1/admin/accounts/${encodeURIComponent(id)}/access`), {
+    const upstream = await fetchBackendUrl(backendUrl(`/api/v1/admin/accounts/${encodeURIComponent(id)}/access`), {
       method: "PATCH",
       headers: {
         Authorization: `Bearer ${token}`,

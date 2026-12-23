@@ -1,3 +1,4 @@
+import { fetchBackendUrl } from "@/app/api/_lib/backend";
 import { cookies } from "next/headers";
 import { ADMIN_SESSION_COOKIE, backendUrl, noStoreJson, readJson } from "../../../_lib/backend";
 
@@ -10,7 +11,7 @@ export async function GET(request: Request) {
     return noStoreJson({ message: "Choose week, month, or year for the sales report." }, 400);
   }
   try {
-    const upstream = await fetch(backendUrl(`/api/v1/admin/commerce/sales-report?period=${period}`), {
+    const upstream = await fetchBackendUrl(backendUrl(`/api/v1/admin/commerce/sales-report?period=${period}`), {
       headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
       cache: "no-store",
     });

@@ -1,3 +1,4 @@
+import { fetchBackendUrl } from "@/app/api/_lib/backend";
 import { cookies } from "next/headers";
 import { ADMIN_SESSION_COOKIE, backendUrl, fetchBackend, noStoreJson, readJson } from "../../_lib/backend";
 import { forwardAdminMediaMultipart } from "../forward-admin-media-multipart.js";
@@ -10,7 +11,7 @@ export async function GET(request: Request) {
   const upstreamUrl = backendUrl(`/api/v1/admin/reviews?${searchParams.toString()}`);
 
   try {
-    const upstream = await fetch(upstreamUrl, {
+    const upstream = await fetchBackendUrl(upstreamUrl, {
       headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
       cache: "no-store",
     });
@@ -32,7 +33,7 @@ export async function PATCH(request: Request) {
   }
 
   try {
-    const upstream = await fetch(backendUrl("/api/v1/admin/reviews/status"), {
+    const upstream = await fetchBackendUrl(backendUrl("/api/v1/admin/reviews/status"), {
       method: "PATCH",
       headers: {
         Authorization: `Bearer ${token}`,
@@ -63,7 +64,7 @@ export async function POST(request: Request) {
     } catch {
       return noStoreJson({ message: "Send patient story details as JSON or multipart form data." }, 400);
     }
-    const upstream = await fetch(backendUrl("/api/v1/admin/reviews"), {
+    const upstream = await fetchBackendUrl(backendUrl("/api/v1/admin/reviews"), {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, Accept: "application/json", "Content-Type": "application/json" },
       body: JSON.stringify(body),

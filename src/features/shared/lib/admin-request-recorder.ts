@@ -153,7 +153,7 @@ export function fetchWithoutAdminRequestCapture(input: RequestInfo | URL, init?:
 export function installAdminFetchRecorder(): () => void {
   if (typeof window === "undefined") return () => {};
   const originalFetch = window.fetch;
-  const wrappedFetch: typeof window.fetch = async function (input, init) {
+  const wrappedFetch: typeof window.fetch = async function (this: Window, input, init) {
     const rawUrl = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     const route = sanitizeAdminRoute(rawUrl);
     if (!route || suppressNetworkCapture > 0) return originalFetch.call(this, input, init);

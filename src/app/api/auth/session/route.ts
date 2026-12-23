@@ -1,3 +1,4 @@
+import { fetchBackendUrl } from "@/app/api/_lib/backend";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { ADMIN_SESSION_COOKIE, backendUrl, noStoreJson, readJson } from "../../_lib/backend";
@@ -8,7 +9,7 @@ export async function GET() {
   if (!token) return noStoreJson({ authenticated: false }, 401);
 
   try {
-    const upstream = await fetch(backendUrl("/api/v1/admin/me"), {
+    const upstream = await fetchBackendUrl(backendUrl("/api/v1/admin/me"), {
       headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
       cache: "no-store",
     });

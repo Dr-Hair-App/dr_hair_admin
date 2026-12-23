@@ -1,4 +1,5 @@
 "use client";
+import { readAdminObject } from "../../shared/lib/admin-json";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -186,7 +187,7 @@ function dateFromOrder(order: OrderRecord) {
 
 async function requireSuccess(res: Response) {
   if (res.ok) return;
-  const body = await res.json().catch(() => ({}));
+  const body = await readAdminObject(res);
   throw new Error(body.message || "Order service could not save this change.");
 }
 
@@ -265,7 +266,7 @@ export function OrdersPage({ globalSearch, onToast, onAudit = () => { }, canExpo
     setOrdersError("");
     try {
       const res = await fetch("/api/admin/orders", { cache: "no-store", signal: controller.signal });
-      const json = await res.json().catch(() => ({}));
+      const json = await readAdminObject(res);
       if (!res.ok) throw new Error(typeof json.message === "string" ? json.message : "Orders could not be loaded.");
       const items = json.data?.items || json.items;
       if (!Array.isArray(items)) throw new Error("The order service returned an invalid response.");
@@ -323,7 +324,7 @@ export function OrdersPage({ globalSearch, onToast, onAudit = () => { }, canExpo
       setTrackingState({ orderId, data: null, loading: true, error: "" });
       try {
         const res = await cachedFetch(`/api/admin/orders/${encodeURIComponent(orderId)}/tracking`, undefined, 60_000);
-        const json = await res.json().catch(() => ({}));
+        const json = await readAdminObject(res);
         if (!res.ok) throw new Error(json.message || "Tracking updates could not be loaded.");
         if (!ignore) {
           setTrackingState({ orderId, data: json.data ?? json, loading: false, error: "" });
@@ -397,7 +398,7 @@ export function OrdersPage({ globalSearch, onToast, onAudit = () => { }, canExpo
     setShiprocketLoading(true);
     try {
       const res = await fetch(`/api/admin/orders/${encodeURIComponent(order.id)}/shiprocket`, { method: "POST" });
-      const json = await res.json().catch(() => ({}));
+      const json = await readAdminObject(res);
       if (!res.ok) throw new Error(json.message || "Shiprocket shipment could not be created.");
       await reloadOrders();
       onAudit("created Shiprocket shipment for", order.id);
@@ -414,7 +415,7 @@ export function OrdersPage({ globalSearch, onToast, onAudit = () => { }, canExpo
     setShiprocketLoading(true);
     try {
       const res = await fetch(`/api/admin/orders/${encodeURIComponent(order.id)}/shiprocket/pickup/retry`, { method: "POST" });
-      const json = await res.json().catch(() => ({}));
+      const json = await readAdminObject(res);
       if (!res.ok) throw new Error(json.message || "Pickup retry failed.");
       await reloadOrders();
       onAudit("retried Shiprocket pickup for", order.id);
@@ -525,7 +526,7 @@ export function OrdersPage({ globalSearch, onToast, onAudit = () => { }, canExpo
     setShiprocketLoading(true);
     try {
       const res = await fetch(`/api/admin/orders/${encodeURIComponent(order.id)}/shiprocket/return`, { method: "POST" });
-      const json = await res.json().catch(() => ({}));
+      const json = await readAdminObject(res);
       if (!res.ok) throw new Error(json.message || "Reverse pickup could not be created.");
       await reloadOrders();
       onAudit("created Shiprocket reverse pickup for", order.id);
@@ -553,7 +554,7 @@ export function OrdersPage({ globalSearch, onToast, onAudit = () => { }, canExpo
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ amount, reason, restock_inventory: restockReturnedItems }),
       });
-      const result = await res.json().catch(() => ({}));
+      const result = await readAdminObject(res);
       if (!res.ok) throw new Error(result.message || "Cashfree refund could not be requested.");
       await reloadOrders();
       const refundStatus = result.data?.payment?.refund_status;

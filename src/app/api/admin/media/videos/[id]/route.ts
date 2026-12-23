@@ -1,3 +1,4 @@
+import { fetchBackendUrl } from "@/app/api/_lib/backend";
 import { cookies } from "next/headers";
 import { ADMIN_SESSION_COOKIE, backendUrl, noStoreJson, readJson } from "../../../../_lib/backend";
 
@@ -10,7 +11,7 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
   if (!id) return noStoreJson({ message: "Video ID is required." }, 400);
 
   try {
-    const upstream = await fetch(
+    const upstream = await fetchBackendUrl(
       backendUrl(`/api/v1/admin/media/videos/${encodeURIComponent(id)}`),
       {
         method: "DELETE",
@@ -41,7 +42,7 @@ export async function PUT(request: Request, { params }: RouteContext) {
   }
 
   try {
-    const upstream = await fetch(
+    const upstream = await fetchBackendUrl(
       backendUrl(`/api/v1/admin/media/videos/${encodeURIComponent(id)}`),
       {
         method: "PUT",

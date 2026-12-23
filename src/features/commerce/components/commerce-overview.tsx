@@ -1,4 +1,5 @@
 "use client";
+import { readAdminObject } from "../../shared/lib/admin-json";
 
 import { ArrowRight, BadgePercent, CircleDollarSign, Package, RefreshCw, ShoppingBag, Sparkles, TrendingDown } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -25,7 +26,7 @@ export function CommerceOverview({ products, coupons, canViewProducts, canViewPr
     const abort = new AbortController();
     fetch(`/api/admin/commerce/sales-report?period=${period}`, { cache: "no-store", signal: abort.signal })
       .then(async (response) => {
-        const body = await response.json().catch(() => ({}));
+        const body = await readAdminObject(response);
         if (!response.ok) throw new Error(body?.message || "Sales reporting is unavailable.");
         const value = body?.data;
         if (!value || !Array.isArray(value.buckets) || !value.totals) throw new Error("Sales data is temporarily unavailable.");

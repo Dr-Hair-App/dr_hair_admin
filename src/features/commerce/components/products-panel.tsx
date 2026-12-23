@@ -1,4 +1,5 @@
 "use client";
+import { readAdminObject } from "../../shared/lib/admin-json";
 /* eslint-disable @next/next/no-img-element */
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
@@ -441,7 +442,7 @@ export function ProductsPanel({
       body.set("product", JSON.stringify(product));
       for (const file of files) body.append("files", file, file.name);
       const response = await fetch(path, { method, body, cache: "no-store" });
-      const result = await response.json().catch(() => ({}));
+      const result = await readAdminObject(response);
       if (!response.ok) throw new Error(result.message || "Product could not be saved.");
       return result;
     };
@@ -457,6 +458,7 @@ export function ProductsPanel({
             ? {
                 ...product,
                 ...details,
+                media: product.media,
                 stock: Number.isFinite(Number(updated?.stock)) ? Number(updated.stock) : savedStock,
                 ...updated,
               }
@@ -471,7 +473,7 @@ export function ProductsPanel({
       const body = await sendProduct("/api/admin/products", "POST", payload);
 
       const created = (body?.data?.product || body?.data || payload) as ProductRecord;
-      onProductsChange((current) => [{ ...payload, ...created }, ...current]);
+      onProductsChange((current) => [created, ...current]);
       onToast("Product added to catalog successfully.");
       onRefresh?.();
       return true;
@@ -528,7 +530,7 @@ export function ProductsPanel({
       const res = await fetch(`/api/admin/products/${encodeURIComponent(deleteProduct.id)}`, {
         method: "DELETE",
       });
-      const body = await res.json().catch(() => ({}));
+      const body = await readAdminObject(res);
       if (!res.ok) {
         throw new Error(body.message || "Failed to delete product from database.");
       }
@@ -2240,7 +2242,7 @@ function ProductEditor({
                         ...prev,
                         supplyPlans: prev.supplyPlans.map((plan, idx) =>
                           idx === 0
-                            ? { ...plan, shippingProfile: { ...plan.shippingProfile, weightKg: val } }
+                            ? { ...plan, shippingProfile: { ...(plan.shippingProfile ?? { weightKg: 0, lengthCm: 0, breadthCm: 0, heightCm: 0 }), weightKg: val } }
                             : plan
                         ),
                       }));
@@ -2264,7 +2266,7 @@ function ProductEditor({
                         ...prev,
                         supplyPlans: prev.supplyPlans.map((plan, idx) =>
                           idx === 0
-                            ? { ...plan, shippingProfile: { ...plan.shippingProfile, lengthCm: val } }
+                            ? { ...plan, shippingProfile: { ...(plan.shippingProfile ?? { weightKg: 0, lengthCm: 0, breadthCm: 0, heightCm: 0 }), lengthCm: val } }
                             : plan
                         ),
                       }));
@@ -2288,7 +2290,7 @@ function ProductEditor({
                         ...prev,
                         supplyPlans: prev.supplyPlans.map((plan, idx) =>
                           idx === 0
-                            ? { ...plan, shippingProfile: { ...plan.shippingProfile, breadthCm: val } }
+                            ? { ...plan, shippingProfile: { ...(plan.shippingProfile ?? { weightKg: 0, lengthCm: 0, breadthCm: 0, heightCm: 0 }), breadthCm: val } }
                             : plan
                         ),
                       }));
@@ -2312,7 +2314,7 @@ function ProductEditor({
                         ...prev,
                         supplyPlans: prev.supplyPlans.map((plan, idx) =>
                           idx === 0
-                            ? { ...plan, shippingProfile: { ...plan.shippingProfile, heightCm: val } }
+                            ? { ...plan, shippingProfile: { ...(plan.shippingProfile ?? { weightKg: 0, lengthCm: 0, breadthCm: 0, heightCm: 0 }), heightCm: val } }
                             : plan
                         ),
                       }));

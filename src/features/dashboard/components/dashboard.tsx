@@ -1,4 +1,5 @@
 "use client";
+import { readAdminObject } from "../../shared/lib/admin-json";
 
 import {
   Activity,
@@ -155,7 +156,7 @@ export function Dashboard({
   useEffect(() => {
     const controller = new AbortController();
     cachedFetch("/api/admin/appointments/schedule", undefined, TTL_PROFILES.schedule)
-      .then((response) => (response.ok ? response.json() : null))
+      .then((response) => (response.ok ? readAdminObject(response) : null))
       .then((result) => {
         if (
           !controller.signal.aborted &&
@@ -184,7 +185,7 @@ export function Dashboard({
   useEffect(() => {
     const controller = new AbortController();
     cachedFetch("/api/admin/appointments/closed-dates", undefined, TTL_PROFILES.closedDates)
-      .then((response) => (response.ok ? response.json() : null))
+      .then((response) => (response.ok ? readAdminObject(response) : null))
       .then((result) => {
         const items = result?.data?.items;
         if (!controller.signal.aborted && Array.isArray(items)) {
@@ -212,7 +213,7 @@ export function Dashboard({
           setLiveBookingsLoaded(true);
           return;
         }
-        const result = await res.json().catch(() => ({}));
+        const result = await readAdminObject(res);
         const data =
           result?.data && typeof result.data === "object" ? result.data : {};
         const items = Array.isArray(data.items) ? data.items : [];
@@ -294,7 +295,7 @@ export function Dashboard({
           cache: "no-store",
           signal: controller.signal,
         });
-        const result = await response.json().catch(() => ({}));
+        const result = await readAdminObject(response);
         if (!response.ok)
           throw new Error("Registered patients could not be loaded.");
         const items: unknown[] = Array.isArray(result?.data?.items)
@@ -360,7 +361,7 @@ export function Dashboard({
           cache: "no-store",
         },
       );
-      const result = await response.json().catch(() => ({}));
+      const result = await readAdminObject(response);
       if (!response.ok) {
         onToast(result.message || "Could not update appointment status.");
         return;
@@ -403,7 +404,7 @@ export function Dashboard({
           cache: "no-store",
         },
       );
-      const result = await response.json().catch(() => ({}));
+      const result = await readAdminObject(response);
       if (!response.ok) {
         onToast(result.message || "Could not update payment status.");
         return;
@@ -1313,7 +1314,7 @@ function RegisteredPatients({
           cache: "no-store",
           signal: controller.signal,
         });
-        const result = await response.json().catch(() => ({}));
+        const result = await readAdminObject(response);
         if (!response.ok) {
           throw new Error(result?.message || "Failed to search patients.");
         }

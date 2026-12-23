@@ -1,4 +1,5 @@
 "use client";
+import { readAdminObject } from "../../shared/lib/admin-json";
 
 import { useEffect, useState } from "react";
 import { Activity, RefreshCw } from "lucide-react";
@@ -47,7 +48,7 @@ export function ApiTrafficPage() {
     const request = async () => {
       try {
         const response = await fetch(`/api/admin/api-traffic?${query}`, { cache: "no-store", signal: controller.signal });
-        const payload = await response.json();
+        const payload = await readAdminObject(response);
         if (!response.ok) throw new Error(payload?.message || "API traffic could not be loaded.");
         const nextTotalPages = Math.max(1, Number(payload?.meta?.total_pages) || 1);
         setItems(Array.isArray(payload?.data?.items) ? payload.data.items : []);

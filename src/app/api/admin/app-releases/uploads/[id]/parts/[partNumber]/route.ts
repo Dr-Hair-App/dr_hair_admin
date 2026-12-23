@@ -1,3 +1,4 @@
+import { fetchBackendUrl } from "@/app/api/_lib/backend";
 import { cookies } from "next/headers";
 import { ADMIN_SESSION_COOKIE, backendUrl, noStoreJson, readJson } from "@/app/api/_lib/backend";
 
@@ -11,7 +12,7 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
   try {
     const body = await request.arrayBuffer();
     if (body.byteLength < 1 || body.byteLength > 10 * 1024 * 1024) return noStoreJson({ message: "Upload part size is invalid." }, 413);
-    const upstream = await fetch(backendUrl(`/api/v1/admin/app-releases/uploads/${encodeURIComponent(id)}/parts/${partNumber}`), {
+    const upstream = await fetchBackendUrl(backendUrl(`/api/v1/admin/app-releases/uploads/${encodeURIComponent(id)}/parts/${partNumber}`), {
       method: "PUT", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/octet-stream" },
       body, cache: "no-store",
     });

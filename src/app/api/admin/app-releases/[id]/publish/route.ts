@@ -1,3 +1,4 @@
+import { fetchBackendUrl } from "@/app/api/_lib/backend";
 import { cookies } from "next/headers";
 import { ADMIN_SESSION_COOKIE, backendUrl, noStoreJson, readJson } from "@/app/api/_lib/backend";
 
@@ -8,7 +9,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const { id } = await context.params;
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) return noStoreJson({ message: "Invalid release." }, 400);
   try {
-    const upstream = await fetch(backendUrl(`/api/v1/admin/app-releases/${encodeURIComponent(id)}/publish`), {
+    const upstream = await fetchBackendUrl(backendUrl(`/api/v1/admin/app-releases/${encodeURIComponent(id)}/publish`), {
       method: "POST", headers: { Authorization: `Bearer ${token}` }, cache: "no-store",
     });
     return noStoreJson(await readJson(upstream), upstream.status, upstream);

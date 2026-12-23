@@ -1,3 +1,4 @@
+import { fetchBackendUrl } from "@/app/api/_lib/backend";
 import { cookies } from "next/headers";
 import { ADMIN_SESSION_COOKIE, backendUrl, noStoreJson, readJson } from "../../../../../_lib/backend";
 
@@ -17,7 +18,7 @@ async function forward(request: Request, context: Context, method: "PUT" | "POST
     }
     const idempotencyKey = request.headers.get("Idempotency-Key");
     if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
-    const upstream = await fetch(backendUrl(path), { method, headers, body, cache: "no-store" });
+    const upstream = await fetchBackendUrl(backendUrl(path), { method, headers, body, cache: "no-store" });
     return noStoreJson(await readJson(upstream), upstream.status, upstream);
   } catch { return noStoreJson({ message: "Home layout service is temporarily unavailable." }, 503); }
 }

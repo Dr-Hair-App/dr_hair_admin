@@ -1,3 +1,4 @@
+import { fetchBackendUrl } from "@/app/api/_lib/backend";
 import { cookies } from "next/headers";
 import { ADMIN_SESSION_COOKIE, backendUrl, noStoreJson, readJson } from "@/app/api/_lib/backend";
 
@@ -12,7 +13,7 @@ export async function GET() {
   }
 
   try {
-    const upstream = await fetch(backendUrl("/api/v1/admin/dashboard/summary"), {
+    const upstream = await fetchBackendUrl(backendUrl("/api/v1/admin/dashboard/summary"), {
       headers: {
         Authorization: `Bearer ${token}`,
         Accept: "application/json",

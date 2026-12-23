@@ -1,3 +1,4 @@
+import { fetchBackendUrl } from "@/app/api/_lib/backend";
 import { NextRequest, NextResponse } from "next/server";
 import { ADMIN_SESSION_COOKIE, apiMessage, backendUrl, noStoreJson, readJson } from "../../_lib/backend";
 
@@ -18,7 +19,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const targetUrl = backendUrl("/api/v1/admin-auth/login");
-    const upstream = await fetch(targetUrl, {
+    const upstream = await fetchBackendUrl(targetUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({ email, password }),
