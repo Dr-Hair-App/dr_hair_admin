@@ -43,7 +43,7 @@ export function getSuperAdminToken(customClaims = {}) {
 export function getAdminToken(customClaims = {}) {
   return TokenService.generateToken({
     id: 'admin:test-staff',
-    email: 'staff@drhairindia.com',
+    email: 'staff@drhairs.in',
     role: 'admin',
     name: 'Clinic Staff Admin',
     permissions: ['patients.view', 'bookings.manage', 'orders.manage'],

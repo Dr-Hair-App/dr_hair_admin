@@ -67,7 +67,7 @@ describe('1. Authentication Workflow (/api/auth/*)', () => {
 
   it('Super Admin creates a persisted staff admin and verifies their active session', async () => {
     const superToken = getSuperAdminToken();
-    const testAdminEmail = `staff.${Date.now()}@drhairindia.com`;
+    const testAdminEmail = `staff.${Date.now()}@drhairs.in`;
     
     // Create new admin account via Super Admin
     const createRes = await fetch(`${BASE_URL}/api/admin/accounts`, {

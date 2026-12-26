@@ -29,7 +29,7 @@ async function getBackendService(): Promise<ServiceBinding | null> {
 export function backendUrl(path: string) {
   const defaultOrigin =
     process.env.NODE_ENV === "production"
-      ? "https://api.drhairindia.com"
+      ? "https://api.drhairs.in"
       : "https://dr-hair-backend-testing.drhair-app.workers.dev";
   const configuredOrigin =
     process.env.DRHAIR_BACKEND_URL?.trim() || defaultOrigin;

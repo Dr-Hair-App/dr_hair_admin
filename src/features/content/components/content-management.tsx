@@ -1917,11 +1917,11 @@ export function ContentManagement({
                       <div className="flex items-center gap-3 text-[11px] font-medium text-slate-500">
                         <span className="flex items-center gap-1">
                           <Eye size={12} className="text-slate-400" />
-                          {video.views.toLocaleString()}
+                          {(Number(video.views) || 0).toLocaleString()}
                         </span>
                         <span className="flex items-center gap-1">
                           <Heart size={12} className="text-slate-400" />
-                          {video.likes.toLocaleString()}
+                          {(Number(video.likes) || 0).toLocaleString()}
                         </span>
                       </div>
                       <div className="flex items-center gap-1">
@@ -2009,7 +2009,7 @@ export function ContentManagement({
                         <span className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-xs">{v.category}</span>
                       </td>
                       <td>{v.duration}</td>
-                      <td>{v.views.toLocaleString()} views · {v.likes} likes</td>
+                      <td>{(Number(v.views) || 0).toLocaleString()} views · {Number(v.likes) || 0} likes</td>
                       <td><StatusPill status={v.status} /></td>
                       <td>{v.updated}</td>
                       <td>
@@ -3333,7 +3333,7 @@ export function ContentManagement({
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
                 <div className="flex items-center gap-2">
                   <StatusPill status={videoToPreview.status} />
-                  <span>{videoToPreview.views.toLocaleString()} views · {videoToPreview.likes.toLocaleString()} likes</span>
+                  <span>{(Number(videoToPreview.views) || 0).toLocaleString()} views · {(Number(videoToPreview.likes) || 0).toLocaleString()} likes</span>
                 </div>
                 {canEdit && (
                   <Button

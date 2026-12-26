@@ -44,7 +44,7 @@ Feature screens stay grouped by domain. Shared UI and role/access rules live in 
 
 ## Cloudflare deployment
 
-GitHub Actions runs lint and a production build on pull requests and `main` pushes. A manual run from `main` deploys the single `dr-hair-admin` Worker on `admin.drhairindia.com`; backend calls use `https://api.drhairindia.com`. Set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the GitHub `production` environment. Local `npm run deploy` targets the same Worker and custom domains.
+GitHub Actions runs lint and a production build on pull requests and `main` pushes. A manual run from `main` deploys the single `dr-hair-admin` Worker on `admin.drhairs.in`; backend calls use `https://api.drhairs.in`. Set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the GitHub `production` environment. Local `npm run deploy` targets the same Worker and custom domains.
 
 ## Brand
 

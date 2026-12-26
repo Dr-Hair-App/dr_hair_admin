@@ -335,7 +335,7 @@ export function NotificationsPanel({ onToast, onAudit }: { onToast: (message: st
               <input
                 value={imageUrl}
                 onChange={(event) => setImageUrl(event.target.value)}
-                placeholder="https://... (e.g. Cloudflare R2 image banner URL)"
+                placeholder="https://... (banner image URL)"
               />
               <small>Attached to FCM rich push notification and shown on patient lock screen</small>
             </label>

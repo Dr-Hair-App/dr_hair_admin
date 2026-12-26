@@ -138,7 +138,7 @@ export function ReceivedPaymentsPanel({ onToast }: { onToast: (message: string) 
           </div>
           <div className="mt-3">
             <div className="text-2xl font-semibold tabular-nums text-slate-800">
-              {summary ? `₹${summary.total_collected.toLocaleString("en-IN")}` : "—"}
+              {summary ? `₹${(Number(summary.total_collected) || 0).toLocaleString("en-IN")}` : "—"}
             </div>
             <div className="text-[11px] text-slate-400 mt-1">{summary ? `${summary.paid_count} successful payments` : loading ? "Loading summary…" : "Summary unavailable"}</div>
           </div>
@@ -153,7 +153,7 @@ export function ReceivedPaymentsPanel({ onToast }: { onToast: (message: string) 
           </div>
           <div className="mt-3">
             <div className="text-2xl font-semibold tabular-nums text-slate-800">
-              {summary ? `₹${summary.order_revenue.toLocaleString("en-IN")}` : "—"}
+              {summary ? `₹${(Number(summary.order_revenue) || 0).toLocaleString("en-IN")}` : "—"}
             </div>
             <div className="text-[11px] text-slate-400 mt-1">E-commerce products & regimens</div>
           </div>
@@ -168,7 +168,7 @@ export function ReceivedPaymentsPanel({ onToast }: { onToast: (message: string) 
           </div>
           <div className="mt-3">
             <div className="text-2xl font-semibold tabular-nums text-slate-800">
-              {summary ? `₹${summary.appointment_revenue.toLocaleString("en-IN")}` : "—"}
+              {summary ? `₹${(Number(summary.appointment_revenue) || 0).toLocaleString("en-IN")}` : "—"}
             </div>
             <div className="text-[11px] text-slate-400 mt-1">In-clinic OPD consultation fees</div>
           </div>

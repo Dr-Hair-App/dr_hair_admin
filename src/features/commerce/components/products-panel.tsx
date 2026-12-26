@@ -12,7 +12,6 @@ import {
   BadgeCheck,
   Boxes,
   Check,
-  CheckCircle2,
   ChevronLeft,
   ImagePlus,
   Info,
@@ -35,7 +34,6 @@ import {
   X,
 } from "lucide-react";
 import { Modal, StatusPill } from "../../shared/components/ui";
-import { AdminTab, AdminTabBar } from "../../shared/components/admin-tab-bar";
 import { FullSizeImageViewer, type ViewerImage } from "../../shared/components/full-size-image-viewer";
 import { formatCurrency } from "../lib/format";
 import {
@@ -452,6 +450,7 @@ export function ProductsPanel({
       const updated = (body?.data?.product || body?.data || {}) as Partial<ProductRecord>;
 
       const savedStock = Math.max(0, Math.floor(Number(form.stock) || 0));
+      const rawUpdated = updated as Record<string, unknown>;
       onProductsChange((current) =>
         current.map((product) =>
           product.id === existing.id
@@ -459,8 +458,14 @@ export function ProductsPanel({
                 ...product,
                 ...details,
                 media: product.media,
-                stock: Number.isFinite(Number(updated?.stock)) ? Number(updated.stock) : savedStock,
                 ...updated,
+                stock: Number.isFinite(Number(updated?.stock)) ? Number(updated.stock) : savedStock,
+                unitsSold: Number.isFinite(Number(rawUpdated?.unitsSold ?? rawUpdated?.units_sold))
+                  ? Number(rawUpdated?.unitsSold ?? rawUpdated?.units_sold)
+                  : Number(product.unitsSold) || 0,
+                revenue: Number.isFinite(Number(rawUpdated?.revenue))
+                  ? Number(rawUpdated?.revenue)
+                  : Number(product.revenue) || 0,
               }
             : product
         )
@@ -472,7 +477,19 @@ export function ProductsPanel({
       const payload = { id: productId, ...details, unitsSold: 0, revenue: 0 };
       const body = await sendProduct("/api/admin/products", "POST", payload);
 
-      const created = (body?.data?.product || body?.data || payload) as ProductRecord;
+      const rawCreated = (body?.data?.product || body?.data || payload) as Record<string, unknown>;
+      const rawCreatedStatus = String(rawCreated.status ?? payload.status ?? "Draft").toLowerCase();
+      const created: ProductRecord = {
+        ...payload,
+        ...rawCreated,
+        id: String(rawCreated.id ?? productId),
+        status: rawCreatedStatus === "archived" ? "Archived" : rawCreatedStatus === "active" ? "Active" : "Draft",
+        stock: Number.isFinite(Number(rawCreated.stock)) ? Math.max(0, Number(rawCreated.stock)) : Number(payload.stock) || 0,
+        unitsSold: Number(rawCreated.unitsSold ?? rawCreated.units_sold ?? 0) || 0,
+        revenue: Number(rawCreated.revenue ?? 0) || 0,
+        price: Number(rawCreated.price ?? payload.price ?? 0) || 0,
+        compareAtPrice: Number(rawCreated.compareAtPrice ?? rawCreated.compare_at_price ?? payload.compareAtPrice ?? 0) || 0,
+      } as ProductRecord;
       onProductsChange((current) => [created, ...current]);
       onToast("Product added to catalog successfully.");
       onRefresh?.();
@@ -630,7 +647,7 @@ export function ProductsPanel({
               <div className="product-mobile-meta">
                 <span className={stock.low ? "stock-low" : ""}>{stock.label}</span>
                 <StatusPill status={product.status} />
-                <span>{product.unitsSold.toLocaleString("en-IN")} sold</span>
+                <span>{(Number(product.unitsSold) || 0).toLocaleString("en-IN")} sold</span>
               </div>
               <div className="product-mobile-actions">
                 <button type="button" className="button button-secondary button-small" onClick={() => setDetailProduct(product)}>Details</button>
@@ -729,9 +746,9 @@ export function ProductsPanel({
                     <td>
                       <span className="margin-pill">{margin.toFixed(0)}%</span>
                     </td>
-                    <td>{product.unitsSold.toLocaleString("en-IN")}</td>
+                    <td>{(Number(product.unitsSold) || 0).toLocaleString("en-IN")}</td>
                     <td>
-                      <strong>{formatCurrency(product.revenue)}</strong>
+                      <strong>{formatCurrency(Number(product.revenue) || 0)}</strong>
                     </td>
                     <td>
                       <span className={stock.low ? "stock-low" : ""}>{stock.label}</span>
@@ -828,8 +845,7 @@ export function ProductsPanel({
       <div className="notice commerce-media-note">
         <ImagePlus size={14} />
         <span>
-          Product catalog is connected to live Cloudflare R2 storage and database APIs. Uploaded images sync directly to
-          patient mobile apps.
+          Product changes and uploaded images sync directly to the patient mobile apps.
         </span>
       </div>
 
@@ -1097,9 +1113,6 @@ function ProductEditor({
 
   const uploadingCount = Object.values(uploadMeta).filter((m) => m.status === "uploading").length;
   const isUploading = uploadingCount > 0;
-
-  const progressPercent =
-    activeTab === "general" ? 25 : activeTab === "pricing" ? 50 : activeTab === "media" ? 75 : 100;
 
   const updatePrimaryPricing = (field: "price" | "mrp" | "unitCost" | "stock" | "sku", val: number | string) => {
     setForm((prev) => {
@@ -1603,89 +1616,188 @@ function ProductEditor({
     : null;
   const savingsAmount = leadMrp > leadPrice ? leadMrp - leadPrice : 0;
 
+  const stepIndex = activeTab === "general" ? 0 : activeTab === "pricing" ? 1 : activeTab === "media" ? 2 : 3;
+  const prevTab: EditorTab | null =
+    activeTab === "pricing" ? "general" : activeTab === "media" ? "pricing" : activeTab === "clinical" ? "media" : null;
+  const nextTabLabel =
+    activeTab === "general" ? "Next: Pricing" : activeTab === "pricing" ? "Next: Media" : activeTab === "media" ? "Next: Clinical" : null;
+
   return (
     <>
       <Modal
         className="product-editor-modal"
-        hideFooter={true}
-        title={
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-            <h2 className="text-sm sm:text-base font-bold text-slate-800 m-0 tracking-tight flex items-center gap-1.5 sm:gap-2">
-              <span className="p-1 rounded-lg bg-teal-50 text-teal-700 border border-teal-200/80">
-                <Package size={15} />
-              </span>
-              <span>{product ? `Edit · ${product.name || "Medicine"}` : "Add Medicine / Product"}</span>
-            </h2>
-            <span className="inline-flex items-center text-[10px] font-semibold text-teal-800 bg-teal-50 border border-teal-200/80 rounded-full px-2 py-0.5">
-              {form.category || "Hair Care"}
-            </span>
-            {leadPrice > 0 && (
-              <span className="inline-flex items-center text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-full px-2 py-0.5">
-                ₹{leadPrice}
-              </span>
-            )}
-            {form.media.length > 0 && (
-              <span className="hidden sm:inline-flex items-center gap-1 text-[10px] font-medium text-slate-600 bg-slate-100 rounded-full px-2 py-0.5">
-                <ImagePlus size={11} className="text-teal-600" />
-                {form.media.length} photo{form.media.length > 1 ? "s" : ""}
-              </span>
-            )}
-          </div>
-        }
+        title={product ? "Edit product" : "Add product"}
         description={
-          <p className="text-[11px] text-slate-500 m-0 hidden sm:block">
-            Configure product clinical classification, real-time inventory, pricing, courier shipping parcel, and high-resolution Cloudflare R2 media.
-          </p>
+          product
+            ? `${product.name || "Untitled product"} · SKU ${form.sku || "—"}`
+            : "Add product details, pricing, photos, and optional clinical notes."
         }
         onClose={handleClose}
         onSubmit={() => void handleSubmit()}
-      >
-        {/* Step-by-Step Stepper Navigation */}
-        <div className="product-stepper-container">
-          <AdminTabBar activeKey={activeTab} className="product-editor-nav admin-tab-bar--wide" label="Product wizard steps">
-            <AdminTab label="01 · Basics & Category" icon={Package} aria-selected={activeTab === "general"} className="product-editor-tab admin-tab--grow" onClick={() => setActiveTab("general")} suffix={isStep1Valid ? <span className="tab-badge" title="Basics completed">✓</span> : <span className="admin-tab-required-dot" title="Required fields needed" />} />
-            <AdminTab label="02 · Pricing & Shipping" icon={Boxes} aria-selected={activeTab === "pricing"} className="product-editor-tab admin-tab--grow" onClick={() => setActiveTab("pricing")} suffix={isStep2Valid ? <span className="tab-badge" title="Pricing completed">₹{leadPrice}</span> : <span className="admin-tab-required-dot" title="Required pricing needed" />} />
-            <AdminTab label="03 · Photos & Gallery" icon={ImagePlus} aria-selected={activeTab === "media"} className="product-editor-tab admin-tab--grow" onClick={() => setActiveTab("media")} suffix={<span className="tab-badge">{isUploading ? <Loader2 size={10} className="animate-spin" /> : form.media.length}</span>} />
-            <AdminTab label="04 · Clinical & How to Use" icon={BadgeCheck} aria-selected={activeTab === "clinical"} className="product-editor-tab admin-tab--grow" onClick={() => setActiveTab("clinical")} suffix={((form.benefits?.length || 0) + (form.ingredients?.length || 0)) > 0 ? <span className="tab-badge">{(form.benefits?.length || 0) + (form.ingredients?.length || 0)}</span> : undefined} />
-          </AdminTabBar>
+        actions={
+          <div className="product-editor-footer-bar">
+            <div className="product-editor-footer-left">
+              {prevTab ? (
+                <button
+                  type="button"
+                  className="button button-secondary button-small inline-flex items-center justify-center gap-1.5"
+                  onClick={() => setActiveTab(prevTab)}
+                >
+                  <ChevronLeft size={14} />
+                  <span>Back</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="button button-secondary button-small inline-flex items-center justify-center"
+                  onClick={handleClose}
+                >
+                  Cancel
+                </button>
+              )}
+              <span className="hidden sm:inline text-[11px] font-medium text-slate-400">
+                Step {stepIndex + 1} of 4
+              </span>
+            </div>
 
-          {/* Animated Stepper Progress Bar */}
-          <div className="product-stepper-progress-bg">
-            <div
-              className="product-stepper-progress-fill"
-              style={{ width: `${progressPercent}%` }}
-              role="progressbar"
-              aria-valuenow={progressPercent}
-              aria-valuemin={0}
-              aria-valuemax={100}
-            />
+            <div className="product-editor-footer-right">
+              {product && isStep1Valid && isStep2Valid && activeTab !== "clinical" && (
+                <button
+                  type="button"
+                  className="button button-secondary button-small inline-flex items-center justify-center gap-1.5"
+                  onClick={() => void handleSubmit()}
+                  disabled={isUploading || isSaving}
+                >
+                  {isSaving && <Loader2 size={13} className="animate-spin" />}
+                  <span>Save changes</span>
+                </button>
+              )}
+
+              {activeTab === "clinical" && !product && (
+                <button
+                  type="button"
+                  className="button button-secondary button-small inline-flex items-center justify-center"
+                  onClick={() => void handleSubmit("Draft")}
+                  disabled={isUploading || isSaving}
+                >
+                  Save draft
+                </button>
+              )}
+
+              {nextTabLabel ? (
+                <button
+                  type="button"
+                  className="button button-primary button-small inline-flex items-center justify-center gap-1.5"
+                  onClick={handleNextTab}
+                >
+                  <span>{nextTabLabel}</span>
+                  <ArrowRight size={14} />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="button button-primary button-small inline-flex items-center justify-center gap-1.5"
+                  onClick={() => void handleSubmit(!product ? "Active" : form.status)}
+                  disabled={isUploading || isSaving}
+                  aria-busy={isSaving}
+                  title={isUploading ? "Wait for image preparation to finish before saving." : undefined}
+                >
+                  {isSaving ? <Loader2 size={13} className="animate-spin text-white" /> : <Check size={13} />}
+                  <span>
+                    {isSaving
+                      ? product
+                        ? "Saving…"
+                        : "Publishing…"
+                      : product
+                      ? "Save changes"
+                      : "Publish product"}
+                  </span>
+                </button>
+              )}
+            </div>
           </div>
-        </div>
+        }
+      >
+        {/* Step Navigation */}
+        <nav className="product-editor-nav" aria-label="Product form sections" role="tablist">
+          {(
+            [
+              {
+                id: "general" as const,
+                label: "Basics",
+                complete: isStep1Valid,
+                required: true,
+              },
+              {
+                id: "pricing" as const,
+                label: "Pricing",
+                complete: isStep2Valid,
+                required: true,
+              },
+              {
+                id: "media" as const,
+                label: "Media",
+                count: form.media.length,
+                loading: isUploading,
+              },
+              {
+                id: "clinical" as const,
+                label: "Clinical",
+                count: (form.benefits?.length || 0) + (form.ingredients?.length || 0),
+              },
+            ]
+          ).map((step) => {
+            const selected = activeTab === step.id;
+            return (
+              <button
+                key={step.id}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                className={`product-editor-tab ${selected ? "active" : ""}`}
+                onClick={() => setActiveTab(step.id)}
+              >
+                <span>{step.label}</span>
+                {step.required ? (
+                  step.complete ? (
+                    <Check size={12} className="text-emerald-600 shrink-0" aria-label="Completed" />
+                  ) : (
+                    <span className="product-tab-dot" aria-label="Incomplete" />
+                  )
+                ) : step.loading ? (
+                  <Loader2 size={11} className="animate-spin text-teal-600 shrink-0" />
+                ) : typeof step.count === "number" && step.count > 0 ? (
+                  <span className="tab-badge">{step.count}</span>
+                ) : null}
+              </button>
+            );
+          })}
+        </nav>
 
-        {/* Global Error Banner with Instant Jump-to-Field */}
+        {/* Global Error Banner */}
         {formError && (
           <div
             ref={formErrorRef}
-            className="wizard-error-banner rounded-xl border border-rose-200 bg-rose-50/95 p-3 text-xs text-rose-800 flex items-center justify-between gap-3 shadow-xs mb-3"
+            className="wizard-error-banner rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs text-rose-800 flex items-center justify-between gap-3"
             role="alert"
             aria-live="assertive"
             tabIndex={-1}
           >
-            <div className="flex items-center gap-2">
-              <AlertTriangle size={16} className="text-rose-600 shrink-0" />
-              <span className="font-semibold">{formError}</span>
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertTriangle size={15} className="text-rose-600 shrink-0" />
+              <span className="font-medium break-words">{formError}</span>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
               {errorTab && errorTab !== activeTab && (
                 <button
                   type="button"
-                  className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-700 bg-rose-100 hover:bg-rose-200 px-2 py-1 rounded-md transition-colors"
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-700 bg-white border border-rose-200 hover:bg-rose-100 px-2 py-1 rounded-md transition-colors"
                   onClick={() => {
                     setActiveTab(errorTab);
                     setErrorTab(null);
                   }}
                 >
-                  <span>Fix in Step {errorTab === "general" ? "1" : errorTab === "pricing" ? "2" : errorTab === "media" ? "3" : "4"}</span>
+                  <span>Go to {errorTab === "general" ? "Basics" : errorTab === "pricing" ? "Pricing" : errorTab === "media" ? "Media" : "Clinical"}</span>
                   <ArrowRight size={11} />
                 </button>
               )}
@@ -1701,26 +1813,14 @@ function ProductEditor({
           </div>
         )}
 
-        {/* STEP 1: BASICS & CATEGORY */}
+        {/* STEP 1: BASICS */}
         {activeTab === "general" && (
           <div className="product-editor-section wizard-step-panel">
             <div className="product-editor-section-head">
               <div>
-                <h3 className="flex items-center gap-2">
-                  <span>Store listing & patient classification</span>
-                  {isStep1Valid ? (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-2 py-0.5">
-                      <CheckCircle2 size={11} className="text-emerald-600" /> Step Completed
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-full px-2 py-0.5">
-                      {3 - ((form.name.trim() ? 1 : 0) + (form.category.trim() ? 1 : 0) + (form.rootCauses.length > 0 ? 1 : 0))} fields required
-                    </span>
-                  )}
-                </h3>
-                <p>Define product name, category, patient app live status, and concern tags for the recommendation engine.</p>
+                <h3>Basic details</h3>
+                <p>Name, category, status, and concern tags used across the store.</p>
               </div>
-              <span className="product-section-number">01</span>
             </div>
 
             <div className="product-form-grid">
@@ -1728,42 +1828,28 @@ function ProductEditor({
               {product && (
                 <div className="field field-span">
                   <div className="flex items-center justify-between mb-1">
-                    <label htmlFor="product-system-id" className="flex items-center gap-1.5 font-semibold text-slate-700">
+                    <label htmlFor="product-system-id" className="flex items-center gap-1.5 font-medium text-slate-700">
                       <Lock size={12} className="text-slate-400" />
-                      <span>Product System ID</span>
-                      <span className="field-badge-optional bg-slate-100 text-slate-600 border border-slate-200">
-                        Locked / Immutable
-                      </span>
+                      <span>Product ID</span>
                     </label>
-                    <span className="text-[10px] text-slate-400 font-mono">ID: {product.id}</span>
+                    <span className="text-[11px] text-slate-400">Read-only</span>
                   </div>
                   <input
                     id="product-system-id"
                     value={product.id}
                     readOnly
                     disabled
-                    className="bg-slate-100 text-slate-500 font-mono text-xs cursor-not-allowed border-slate-200 select-all"
-                    title="Product ID is permanent and cannot be modified."
+                    className="bg-slate-50 text-slate-500 font-mono text-xs cursor-not-allowed border-slate-200 select-all"
+                    title="Product ID cannot be modified."
                   />
-                  <span className="text-[10px] text-slate-400 mt-1">
-                    Permanent system identifier tied to database records, cart checkout, and patient prescriptions.
-                  </span>
                 </div>
               )}
 
               {/* Product Name */}
               <div className="field">
-                <div className="flex items-center justify-between mb-1">
-                  <label htmlFor="product-name" className="flex items-center gap-1.5 font-semibold text-slate-700">
-                    <span>Product / Medicine name</span>
-                    <span className="field-badge-required">Required *</span>
-                  </label>
-                  {form.name.trim() ? (
-                    <span className="text-[10px] text-emerald-600 font-medium flex items-center gap-1">
-                      <Check size={11} /> Valid
-                    </span>
-                  ) : null}
-                </div>
+                <label htmlFor="product-name" className="block mb-1 font-medium text-slate-700">
+                  Product name <span className="text-rose-500">*</span>
+                </label>
                 <input
                   id="product-name"
                   value={form.name}
@@ -1776,33 +1862,25 @@ function ProductEditor({
                 {!form.name.trim() && (hasAttemptedSubmit || touchedFields["name"]) ? (
                   <p className="text-[11px] text-rose-600 mt-1 flex items-center gap-1 font-medium">
                     <AlertTriangle size={12} className="shrink-0" />
-                    <span>Please enter the medicine or product name.</span>
+                    <span>Enter a product name.</span>
                   </p>
                 ) : (
-                  <span className="text-[10px] text-slate-400 mt-1">Displayed as the primary product title across the Dr. Hair mobile app.</span>
+                  <span className="text-[11px] text-slate-400 mt-1">Shown as the product title in the mobile app.</span>
                 )}
               </div>
 
-              {/* Shop Category with Quick Preset Chips */}
+              {/* Shop Category */}
               <div className="field">
-                <div className="flex items-center justify-between mb-1">
-                  <label htmlFor="product-category" className="flex items-center gap-1.5 font-semibold text-slate-700">
-                    <span>Shop category</span>
-                    <span className="field-badge-required">Required *</span>
-                  </label>
-                  {form.category.trim() ? (
-                    <span className="text-[10px] text-emerald-600 font-medium flex items-center gap-1">
-                      <Check size={11} /> Selected
-                    </span>
-                  ) : null}
-                </div>
+                <label htmlFor="product-category" className="block mb-1 font-medium text-slate-700">
+                  Category <span className="text-rose-500">*</span>
+                </label>
                 <input
                   id="product-category"
                   list="product-category-options"
                   value={form.category}
                   onChange={(event) => setField("category", event.target.value)}
                   onBlur={() => markTouched("category")}
-                  placeholder="Choose or enter custom category"
+                  placeholder="Select or type a category"
                   className={!form.category.trim() && (hasAttemptedSubmit || touchedFields["category"]) ? "border-rose-300 ring-2 ring-rose-100" : ""}
                   required
                 />
@@ -1814,13 +1892,11 @@ function ProductEditor({
                 {!form.category.trim() && (hasAttemptedSubmit || touchedFields["category"]) ? (
                   <p className="text-[11px] text-rose-600 mt-1 flex items-center gap-1 font-medium">
                     <AlertTriangle size={12} className="shrink-0" />
-                    <span>Please select or enter a shop category.</span>
+                    <span>Select or enter a category.</span>
                   </p>
                 ) : null}
 
-                {/* 1-Click Category Preset Chips */}
                 <div className="mt-2 flex flex-wrap gap-1.5">
-                  <span className="text-[10px] text-slate-400 font-medium self-center mr-1">Quick choose:</span>
                   {PRESET_CATEGORIES.slice(0, 5).map((cat) => (
                     <button
                       key={cat}
@@ -1837,48 +1913,20 @@ function ProductEditor({
                 </div>
               </div>
 
-              {/* Store Status */}
-              <div className="field">
-                <div className="flex items-center justify-between mb-1">
-                  <label htmlFor="product-status" className="flex items-center gap-1.5 font-semibold text-slate-700">
-                    <span>Publishing status</span>
-                    <span className="field-badge-optional">Optional</span>
-                  </label>
-                </div>
-                <select
-                  id="product-status"
-                  value={form.status}
-                  onChange={(event) => setField("status", event.target.value as ProductStatus)}
-                  aria-describedby={!product ? "product-publishing-status-help" : undefined}
-                  className="bg-white"
-                >
-                  <option value="Active">🟢 Active (Immediately live in patient app)</option>
-                  <option value="Draft">🟡 Draft (Saved in catalog, hidden from shop)</option>
-                  <option value="Archived">⚪ Archived (Discontinued from new orders)</option>
-                </select>
-                {!product && (
-                  <p id="product-publishing-status-help" className="field-help">
-                    New products start as drafts. Review all four steps, then choose Save as Draft or Publish.
-                  </p>
-                )}
-              </div>
-
-              {/* Clinical Concern Tags */}
+              {/* Concern Tags */}
               <div className="field field-span">
-                <div className="flex items-center justify-between mb-1">
-                  <span className="flex items-center gap-1.5 font-semibold text-slate-700 text-xs">
-                    <span>Clinical concern tags (Patient matching & filters)</span>
-                    <span className="field-badge-required">Required *</span>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <span className="font-medium text-slate-700 text-xs">
+                    Concern tags <span className="text-rose-500">*</span>
                   </span>
-                  <span className="text-[10px] text-slate-500 font-medium">
-                    {form.rootCauses.length} concern{form.rootCauses.length === 1 ? "" : "s"} selected
+                  <span className="text-[11px] text-slate-400">
+                    {form.rootCauses.length} selected
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-500 mb-2">
-                  Patients taking the hair assessment will receive recommendations based on these tags:
+                <p className="text-[11px] text-slate-500 mb-2 mt-0">
+                  Used to match this product with patient assessment results and filters.
                 </p>
 
-                {/* Preset Concern Chips */}
                 <div className="flex flex-wrap gap-1.5 mb-2.5">
                   {allRootCauses.map((tag) => {
                     const isSelected = form.rootCauses.includes(tag);
@@ -1896,7 +1944,6 @@ function ProductEditor({
                   })}
                 </div>
 
-                {/* Add Custom Concern Tag */}
                 <div className="flex items-center gap-2 max-w-md">
                   <input
                     aria-label="Add a custom concern tag"
@@ -1908,7 +1955,7 @@ function ProductEditor({
                         addRootCause();
                       }
                     }}
-                    placeholder="Add custom concern tag (e.g. Scalp Psoriasis)..."
+                    placeholder="Add custom tag (e.g. Scalp Psoriasis)"
                     className="text-xs"
                   />
                   <button
@@ -1925,7 +1972,7 @@ function ProductEditor({
                 {form.rootCauses.length === 0 && hasAttemptedSubmit && (
                   <p className="text-[11px] text-rose-600 mt-2 flex items-center gap-1 font-medium">
                     <AlertTriangle size={12} className="shrink-0" />
-                    <span>Please select at least one clinical concern tag for patient matching.</span>
+                    <span>Select at least one concern tag.</span>
                   </p>
                 )}
               </div>
@@ -1933,12 +1980,11 @@ function ProductEditor({
               {/* Product Description */}
               <div className="field field-span">
                 <div className="flex items-center justify-between mb-1">
-                  <label htmlFor="product-description" className="flex items-center gap-1.5 font-semibold text-slate-700">
-                    <span>Shop description</span>
-                    <span className="field-badge-optional">Optional</span>
+                  <label htmlFor="product-description" className="font-medium text-slate-700">
+                    Description
                   </label>
-                  <span className="text-[10px] text-slate-400">
-                    {form.description.length} characters
+                  <span className="text-[11px] text-slate-400">
+                    {form.description.length} chars
                   </span>
                 </div>
                 <textarea
@@ -1947,48 +1993,8 @@ function ProductEditor({
                   rows={3}
                   value={form.description}
                   onChange={(event) => setField("description", event.target.value)}
-                  placeholder="Describe key benefits, hair formulation, and patient expectations..."
+                  placeholder="Short summary of the product and what it is used for..."
                 />
-              </div>
-            </div>
-
-            {/* Step 1 Footer */}
-            <div className="product-step-footer">
-              <button
-                type="button"
-                className="button button-secondary button-small w-full sm:w-auto"
-                onClick={handleClose}
-              >
-                Cancel
-              </button>
-              <div className="flex items-center gap-1.5 text-xs text-slate-500 font-medium">
-                <span className="w-2 h-2 rounded-full bg-teal-600" />
-                <span className="w-2 h-2 rounded-full bg-slate-200" />
-                <span className="w-2 h-2 rounded-full bg-slate-200" />
-                <span className="w-2 h-2 rounded-full bg-slate-200" />
-                <span className="ml-1 text-[11px]">Step 1 of 4</span>
-              </div>
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
-                {product && isStep1Valid && (
-                  <button
-                    type="button"
-                    className="button button-secondary button-small text-teal-700 hover:text-teal-800 border-teal-200 inline-flex items-center justify-center gap-1"
-                    onClick={() => void handleSubmit()}
-                    disabled={isUploading || isSaving}
-                    title="Quick save changes"
-                  >
-                    {isSaving ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
-                    <span>Quick save</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="button button-primary button-small inline-flex items-center justify-center gap-1.5"
-                  onClick={handleNextTab}
-                >
-                  <span>Continue to Pricing</span>
-                  <ArrowRight size={13} />
-                </button>
               </div>
             </div>
           </div>
@@ -1999,37 +2005,23 @@ function ProductEditor({
           <div className="product-editor-section wizard-step-panel">
             <div className="product-editor-section-head">
               <div>
-                <h3 className="flex items-center gap-2">
-                  <span>Pricing, inventory & courier parcel</span>
-                  {isStep2Valid ? (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-2 py-0.5">
-                      <CheckCircle2 size={11} className="text-emerald-600" /> Pricing Configured
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-full px-2 py-0.5">
-                      Selling price required
-                    </span>
-                  )}
-                </h3>
-                <p>Set selling price, retail MRP, inventory stock, SKU, and parcel measurements for courier quotes.</p>
+                <h3>Pricing & inventory</h3>
+                <p>Set selling price, MRP, available stock, SKU, and parcel size for shipping rates.</p>
               </div>
-              <span className="product-section-number">02</span>
             </div>
 
-            {/* Live Pricing & Margin Insight Pill */}
             {leadPrice > 0 && (
-              <div className="flex flex-wrap items-center gap-3 text-xs bg-gradient-to-r from-teal-50/80 to-slate-50 border border-teal-200/80 rounded-xl p-3 shadow-2xs mb-2">
-                <div className="flex items-center gap-1.5 font-bold text-teal-900">
-                  <TrendingUp size={15} className="text-teal-600 shrink-0" />
-                  <span>Selling Price: ₹{leadPrice}</span>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span className="font-semibold text-slate-800">₹{leadPrice}</span>
+                  {discountPercent !== null && discountPercent > 0 && (
+                    <span className="text-[11px] font-medium text-emerald-700">
+                      {discountPercent}% off MRP (save ₹{savingsAmount})
+                    </span>
+                  )}
                 </div>
-                {discountPercent !== null && discountPercent > 0 && (
-                  <span className="inline-flex items-center text-[10px] font-bold text-emerald-800 bg-emerald-100/80 border border-emerald-200 rounded-full px-2.5 py-0.5">
-                    {discountPercent}% OFF MRP (₹{savingsAmount} saved per patient)
-                  </span>
-                )}
-                <span className="text-[11px] font-medium text-slate-500 ml-auto">
-                  Available Stock: <strong className="text-slate-700">{form.stock} units</strong>
+                <span className="text-[11px] text-slate-500">
+                  Stock: <strong className="text-slate-700">{form.stock}</strong> units
                 </span>
               </div>
             )}
@@ -2037,19 +2029,11 @@ function ProductEditor({
             <div className="product-form-grid">
               {/* Selling Price */}
               <div className="field">
-                <div className="flex items-center justify-between mb-1">
-                  <label htmlFor="product-price" className="flex items-center gap-1.5 font-semibold text-slate-700">
-                    <span>Selling price (₹)</span>
-                    <span className="field-badge-required">Required *</span>
-                  </label>
-                  {leadPrice > 0 ? (
-                    <span className="text-[10px] text-emerald-600 font-medium flex items-center gap-1">
-                      <Check size={11} /> Valid
-                    </span>
-                  ) : null}
-                </div>
+                <label htmlFor="product-price" className="block mb-1 font-medium text-slate-700">
+                  Selling price (₹) <span className="text-rose-500">*</span>
+                </label>
                 <div className="relative flex items-center">
-                  <span className="absolute left-3 text-slate-400 font-semibold text-xs">₹</span>
+                  <span className="absolute left-3 text-slate-400 font-medium text-xs">₹</span>
                   <input
                     id="product-price"
                     type="number"
@@ -2062,31 +2046,28 @@ function ProductEditor({
                     required
                   />
                 </div>
-                {(!form.price || Number(form.price) <= 0) && (hasAttemptedSubmit || touchedFields["price"]) ? (
+                {(!form.price || Number(form.price) <= 0) && (hasAttemptedSubmit || touchedFields["price"]) && (
                   <p className="text-[11px] text-rose-600 mt-1 flex items-center gap-1 font-medium">
                     <AlertTriangle size={12} className="shrink-0" />
-                    <span>Selling price must be greater than ₹0.</span>
+                    <span>Enter a price greater than ₹0.</span>
                   </p>
-                ) : (
-                  <span className="text-[10px] text-slate-400 mt-1">Final amount charged to patient at checkout.</span>
                 )}
               </div>
 
               {/* Retail MRP */}
               <div className="field">
                 <div className="flex items-center justify-between mb-1">
-                  <label htmlFor="product-mrp" className="flex items-center gap-1.5 font-semibold text-slate-700">
-                    <span>Retail MRP (₹)</span>
-                    <span className="field-badge-optional">Optional</span>
+                  <label htmlFor="product-mrp" className="font-medium text-slate-700">
+                    MRP (₹)
                   </label>
                   {leadMrp > 0 && leadMrp < leadPrice && (
-                    <span className="text-[10px] text-amber-600 font-medium">
-                      MRP is lower than price
+                    <span className="text-[11px] text-amber-600 font-medium">
+                      Lower than selling price
                     </span>
                   )}
                 </div>
                 <div className="relative flex items-center">
-                  <span className="absolute left-3 text-slate-400 font-semibold text-xs">₹</span>
+                  <span className="absolute left-3 text-slate-400 font-medium text-xs">₹</span>
                   <input
                     id="product-mrp"
                     type="number"
@@ -2097,20 +2078,13 @@ function ProductEditor({
                     className="pl-7"
                   />
                 </div>
-                <span className="text-[10px] text-slate-400 mt-1">Leave empty to match selling price automatically.</span>
               </div>
 
               {/* Available Stock */}
               <div className="field">
-                <div className="flex items-center justify-between mb-1">
-                  <label htmlFor="product-stock" className="flex items-center gap-1.5 font-semibold text-slate-700">
-                    <span>{product ? "Available stock inventory (units)" : "Initial stock (units)"}</span>
-                    <span className="field-badge-required">Required *</span>
-                  </label>
-                  {product && (
-                    <span className="text-[10px] text-teal-600 font-medium">Editable</span>
-                  )}
-                </div>
+                <label htmlFor="product-stock" className="block mb-1 font-medium text-slate-700">
+                  {product ? "Stock (units)" : "Initial stock (units)"} <span className="text-rose-500">*</span>
+                </label>
                 <input
                   id="product-stock"
                   type="number"
@@ -2122,27 +2096,19 @@ function ProductEditor({
                   aria-describedby="product-stock-help"
                   required
                 />
-                <span id="product-stock-help" className="text-[10px] text-slate-400 mt-1">
-                  {product
-                    ? "Directly update stock availability count. Saved immediately to catalog."
-                    : "Opening inventory available for ordering."}
+                <span id="product-stock-help" className="text-[11px] text-slate-400 mt-1">
+                  {product ? "Updates catalog inventory on save." : "Units available for sale."}
                 </span>
               </div>
 
-              {/* SKU Generator (Locked in edit mode) */}
+              {/* SKU */}
               <div className="field">
                 <div className="flex items-center justify-between mb-1">
-                  <label htmlFor="product-sku" className="flex items-center gap-1.5 font-semibold text-slate-700">
+                  <label htmlFor="product-sku" className="flex items-center gap-1.5 font-medium text-slate-700">
                     {product && <Lock size={12} className="text-slate-400" />}
-                    <span>Product SKU</span>
-                    {product ? (
-                      <span className="field-badge-optional bg-slate-100 text-slate-600 border border-slate-200">
-                        Locked in edit mode
-                      </span>
-                    ) : (
-                      <span className="field-badge-required">Required *</span>
-                    )}
+                    <span>SKU {!product && <span className="text-rose-500">*</span>}</span>
                   </label>
+                  {product && <span className="text-[11px] text-slate-400">Read-only</span>}
                 </div>
                 <div className="relative flex items-center">
                   <input
@@ -2152,7 +2118,7 @@ function ProductEditor({
                     placeholder="DRH-SERUM-01"
                     readOnly={Boolean(product)}
                     disabled={Boolean(product)}
-                    className={product ? "bg-slate-100 text-slate-500 font-mono cursor-not-allowed border-slate-200" : "pr-16"}
+                    className={product ? "bg-slate-50 text-slate-500 font-mono cursor-not-allowed border-slate-200" : "pr-16 font-mono"}
                     required
                   />
                   {!product && (
@@ -2160,34 +2126,25 @@ function ProductEditor({
                       type="button"
                       className="absolute right-1.5 button button-secondary button-small text-[10px] py-1 px-2 h-7 inline-flex items-center gap-1"
                       onClick={generateSkuWithAnimation}
-                      title="Generate unique random SKU"
+                      title="Generate SKU"
                     >
                       <RefreshCw size={11} className={isGeneratingSku ? "animate-spin text-teal-600" : ""} />
                       <span>Auto</span>
                     </button>
                   )}
                 </div>
-                <span className="text-[10px] text-slate-400 mt-1">
-                  {product
-                    ? "Unique stock keeping identifier. Locked to preserve warehouse & order history."
-                    : "Unique stock keeping identifier."}
-                </span>
               </div>
             </div>
 
-            {/* Parcel & Shipping Dimensions Section */}
-            <div className="mt-4 pt-3 border-t border-slate-100">
-              <div className="flex items-center justify-between mb-2">
-                <div>
-                  <h4 className="text-xs font-bold text-slate-800 m-0 flex items-center gap-1.5">
-                    <Boxes size={14} className="text-teal-600" />
-                    <span>Packed parcel measurements for courier shipping</span>
-                    <span className="field-badge-required">Required for quotes</span>
-                  </h4>
-                  <p className="text-[11px] text-slate-500 m-0 mt-0.5">
-                    Click a 1-click preset or customize weight and box dimensions for Shiprocket courier rates:
-                  </p>
-                </div>
+            {/* Parcel & Shipping Dimensions */}
+            <div className="mt-2 pt-4 border-t border-slate-200/80">
+              <div className="mb-2.5">
+                <h4 className="text-xs font-semibold text-slate-800 m-0">
+                  Shipping parcel <span className="text-rose-500">*</span>
+                </h4>
+                <p className="text-[11px] text-slate-500 m-0 mt-0.5">
+                  Choose a preset or enter packed weight and box dimensions for courier quotes.
+                </p>
               </div>
 
               {/* 1-Click Shipping Presets */}
@@ -2469,70 +2426,24 @@ function ProductEditor({
               )}
             </div>
 
-            {/* Step 2 Footer */}
-            <div className="product-step-footer">
-              <button
-                type="button"
-                className="button button-secondary button-small inline-flex items-center justify-center gap-1.5 w-full sm:w-auto"
-                onClick={() => setActiveTab("general")}
-              >
-                <ChevronLeft size={13} />
-                <span>Back to Basics</span>
-              </button>
-              <div className="flex items-center gap-1.5 text-xs text-slate-500 font-medium">
-                <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                <span className="w-2 h-2 rounded-full bg-teal-600" />
-                <span className="w-2 h-2 rounded-full bg-slate-200" />
-                <span className="w-2 h-2 rounded-full bg-slate-200" />
-                <span className="ml-1 text-[11px]">Step 2 of 4</span>
-              </div>
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
-                {product && isStep1Valid && isStep2Valid && (
-                  <button
-                    type="button"
-                    className="button button-secondary button-small text-teal-700 hover:text-teal-800 border-teal-200 inline-flex items-center justify-center gap-1"
-                    onClick={() => void handleSubmit()}
-                    disabled={isUploading || isSaving}
-                    title="Quick save changes"
-                  >
-                    {isSaving ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
-                    <span>Quick save</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="button button-primary button-small inline-flex items-center justify-center gap-1.5"
-                  onClick={handleNextTab}
-                >
-                  <span>Continue to Media</span>
-                  <ArrowRight size={13} />
-                </button>
-              </div>
-            </div>
           </div>
         )}
 
-        {/* STEP 3: MEDIA (CLOUDFLARE R2) */}
+        {/* STEP 3: MEDIA */}
         {activeTab === "media" && (
           <div className="product-editor-section wizard-step-panel">
             <div className="product-editor-section-head">
               <div>
-                <h3 className="flex items-center gap-2">
-                  <span>Product photos & mobile gallery</span>
-                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-teal-800 bg-teal-50 border border-teal-200 rounded-full px-2 py-0.5">
-                    Cloudflare R2 High-Speed Storage
-                  </span>
-                </h3>
-                <p>Choose JPG, PNG, WebP, GIF, AVIF, HEIC, HEIF, or BMP images up to 25 MB. Changes upload together when you save; removing a saved photo takes effect on save.</p>
+                <h3>Product photos</h3>
+                <p>JPG, PNG, WebP, GIF, AVIF, HEIC, or BMP up to 25 MB each. Uploads run when you save.</p>
               </div>
-              <span className="product-section-number">03</span>
             </div>
 
             {isUploading && (
-              <div className="flex items-center gap-2.5 rounded-xl border border-teal-200 bg-teal-50/90 px-3.5 py-2.5 text-xs text-teal-800 shadow-sm animate-pulse mb-3">
-                <Loader2 size={16} className="animate-spin text-teal-600 shrink-0" />
-                <span className="font-semibold">
-                  Preparing {uploadingCount} image{uploadingCount > 1 ? "s" : ""} locally...
+              <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+                <Loader2 size={14} className="animate-spin text-teal-600 shrink-0" />
+                <span>
+                  Preparing {uploadingCount} image{uploadingCount > 1 ? "s" : ""}…
                 </span>
               </div>
             )}
@@ -2628,39 +2539,34 @@ function ProductEditor({
                       )}
                     </button>
 
-                    {/* Meta info & badges */}
+                    {/* Meta info */}
                     <span className="product-media-name" title={media.url || media.name}>
                       <span className="flex items-center gap-1.5 font-medium truncate">
                         {media.isPrimary && (
-                          <span className="inline-flex items-center gap-0.5 text-[9px] font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5 shadow-2xs">
-                            <Star size={10} className="fill-amber-500 text-amber-500" /> Primary Cover
+                          <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5 shrink-0">
+                            Cover
                           </span>
                         )}
                         {status === "uploading" ? (
-                          <span className="inline-flex items-center gap-1 text-[8px] font-semibold text-teal-800 bg-teal-100/80 rounded px-1.5 py-0.5">
-                            <Loader2 size={9} className="animate-spin text-teal-600" /> {meta?.progress == null ? "Preparing…" : `Uploading ${meta.progress}%`}
+                          <span className="inline-flex items-center gap-1 text-[10px] font-medium text-teal-700 shrink-0">
+                            <Loader2 size={10} className="animate-spin" /> {meta?.progress == null ? "Preparing" : `${meta.progress}%`}
                           </span>
                         ) : status === "error" ? (
-                          <span className="inline-flex items-center gap-1 text-[8px] font-bold text-rose-700 bg-rose-100 rounded px-1.5 py-0.5">
-                            <AlertTriangle size={9} className="text-rose-600" /> Upload failed
-                          </span>
-                        ) : isR2 ? (
-                          <span className="inline-flex items-center text-[8px] font-bold text-emerald-800 bg-emerald-100 rounded px-1.5 py-0.5">
-                            Cloudflare R2
+                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-rose-700 shrink-0">
+                            <AlertTriangle size={10} /> Failed
                           </span>
                         ) : null}
                         <span className="truncate">{media.name}</span>
                       </span>
                       <small>
-                        {media.kind} ·{" "}
                         {status === "uploading"
-                          ? "Uploading to Cloudflare R2..."
+                          ? "Preparing image…"
                           : status === "error"
-                          ? meta?.error || "Error uploading"
+                          ? meta?.error || "Upload failed"
                           : media.localId
-                          ? "Ready to upload with product save"
-                          : displayUrl
-                          ? "Ready for app"
+                          ? "Pending save"
+                          : isR2 || displayUrl
+                          ? "Saved"
                           : "Local"}
                       </small>
                     </span>
@@ -2673,73 +2579,75 @@ function ProductEditor({
                       placeholder="Alt caption (e.g. Front bottle view)"
                     />
 
-                    {/* Primary Star Action */}
-                    <button
-                      type="button"
-                      className={`row-action ${media.isPrimary ? "primary-media-selected" : ""}`}
-                      aria-label={media.isPrimary ? "Primary cover image" : `Set as primary cover`}
-                      onClick={() =>
-                        setField(
-                          "media",
-                          form.media.map((item, mediaIndex) => ({
-                            ...item,
-                            isPrimary: mediaIndex === index && item.kind === "image",
-                          }))
-                        )
-                      }
-                      disabled={media.kind !== "image"}
-                      title={media.isPrimary ? "Primary cover image (Shown first in app)" : "Set as primary cover"}
-                    >
-                      <Star size={14} className={media.isPrimary ? "fill-amber-500 text-amber-500" : ""} />
-                    </button>
+                    <div className="product-media-actions">
+                      {/* Primary Star Action */}
+                      <button
+                        type="button"
+                        className={`row-action ${media.isPrimary ? "primary-media-selected" : ""}`}
+                        aria-label={media.isPrimary ? "Primary cover image" : `Set as primary cover`}
+                        onClick={() =>
+                          setField(
+                            "media",
+                            form.media.map((item, mediaIndex) => ({
+                              ...item,
+                              isPrimary: mediaIndex === index && item.kind === "image",
+                            }))
+                          )
+                        }
+                        disabled={media.kind !== "image"}
+                        title={media.isPrimary ? "Primary cover image (Shown first in app)" : "Set as primary cover"}
+                      >
+                        <Star size={14} className={media.isPrimary ? "fill-amber-500 text-amber-500" : ""} />
+                      </button>
 
-                    {/* Move Up */}
-                    <button
-                      type="button"
-                      className="row-action"
-                      aria-label={`Move ${media.name} up`}
-                      disabled={index === 0}
-                      onClick={() => moveMedia(index, -1)}
-                      title="Move up"
-                    >
-                      <ArrowUp size={14} />
-                    </button>
-
-                    {/* Move Down */}
-                    <button
-                      type="button"
-                      className="row-action"
-                      aria-label={`Move ${media.name} down`}
-                      disabled={index === form.media.length - 1}
-                      onClick={() => moveMedia(index, 1)}
-                      title="Move down"
-                    >
-                      <ArrowDown size={14} />
-                    </button>
-
-                    {/* Retry (if error) or Remove */}
-                    {status === "error" ? (
+                      {/* Move Up */}
                       <button
                         type="button"
                         className="row-action"
-                        aria-label={`Retry uploading ${media.name}`}
-                        onClick={() => retryUpload(media.localId || media.name)}
-                        title="Retry upload"
+                        aria-label={`Move ${media.name} up`}
+                        disabled={index === 0}
+                        onClick={() => moveMedia(index, -1)}
+                        title="Move up"
                       >
-                        <RotateCcw size={14} className="text-teal-600" />
+                        <ArrowUp size={14} />
                       </button>
-                    ) : (
+
+                      {/* Move Down */}
                       <button
                         type="button"
-                        className="row-action danger-action"
-                        aria-label={`Remove ${media.name}`}
-                        onClick={() => removeMedia(index)}
-                        disabled={status === "uploading"}
-                        title="Remove"
+                        className="row-action"
+                        aria-label={`Move ${media.name} down`}
+                        disabled={index === form.media.length - 1}
+                        onClick={() => moveMedia(index, 1)}
+                        title="Move down"
                       >
-                        <Trash2 size={14} />
+                        <ArrowDown size={14} />
                       </button>
-                    )}
+
+                      {/* Retry (if error) or Remove */}
+                      {status === "error" ? (
+                        <button
+                          type="button"
+                          className="row-action"
+                          aria-label={`Retry uploading ${media.name}`}
+                          onClick={() => retryUpload(media.localId || media.name)}
+                          title="Retry upload"
+                        >
+                          <RotateCcw size={14} className="text-teal-600" />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="row-action danger-action"
+                          aria-label={`Remove ${media.name}`}
+                          onClick={() => removeMedia(index)}
+                          disabled={status === "uploading"}
+                          title="Remove"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 );
               })}
@@ -2753,59 +2661,25 @@ function ProductEditor({
               )}
             </div>
 
-            {/* Step 3 Footer */}
-            <div className="product-step-footer">
-              <button
-                type="button"
-                className="button button-secondary button-small inline-flex items-center justify-center gap-1.5 w-full sm:w-auto"
-                onClick={() => setActiveTab("pricing")}
-              >
-                <ChevronLeft size={13} />
-                <span>Back to Pricing</span>
-              </button>
-              <div className="flex items-center gap-1.5 text-xs text-slate-500 font-medium">
-                <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                <span className="w-2 h-2 rounded-full bg-teal-600" />
-                <span className="w-2 h-2 rounded-full bg-slate-200" />
-                <span className="ml-1 text-[11px]">Step 3 of 4</span>
-              </div>
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
-                <button
-                  type="button"
-                  className="button button-primary button-small inline-flex items-center justify-center gap-1.5"
-                  onClick={handleNextTab}
-                >
-                  <span>Continue to Clinical</span>
-                  <ArrowRight size={13} />
-                </button>
-              </div>
-            </div>
           </div>
         )}
 
-        {/* STEP 4: CLINICAL DETAILS & USAGE (VISUAL CARD BUILDERS) */}
+        {/* STEP 4: CLINICAL DETAILS */}
         {activeTab === "clinical" && (
           <div className="product-editor-section wizard-step-panel">
             <div className="product-editor-section-head">
               <div>
-                <h3 className="flex items-center gap-2">
-                  <span>Product clinical details & usage guidelines</span>
-                  <span className="field-badge-optional">Optional enhancements</span>
-                </h3>
-                <p>Add scientific benefits, key ingredients, usage instructions, and clinical claims displayed to patients in the app.</p>
+                <h3>Clinical details</h3>
+                <p>Optional benefits, ingredients, usage instructions, and verified claims.</p>
               </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  className="button button-secondary button-small text-[10px]"
-                  onClick={() => setRawTextMode(!rawTextMode)}
-                >
-                  <Sliders size={12} />
-                  <span>{rawTextMode ? "Switch to Visual Card Builder" : "Switch to Raw Text Mode"}</span>
-                </button>
-                <span className="product-section-number">04</span>
-              </div>
+              <button
+                type="button"
+                className="button button-secondary button-small text-[11px] shrink-0"
+                onClick={() => setRawTextMode(!rawTextMode)}
+              >
+                <Sliders size={12} />
+                <span>{rawTextMode ? "Card view" : "Bulk text"}</span>
+              </button>
             </div>
 
             {!rawTextMode ? (
@@ -3141,50 +3015,65 @@ function ProductEditor({
               </div>
             )}
 
-            {/* Step 4 Footer */}
-            <div className="product-step-footer">
-              <button
-                type="button"
-                className="button button-secondary button-small inline-flex items-center justify-center gap-1.5 w-full sm:w-auto"
-                onClick={() => setActiveTab("media")}
-              >
-                <ChevronLeft size={13} />
-                <span>Back to Media</span>
-              </button>
-              <div className="flex items-center gap-1.5 text-xs text-slate-500 font-medium">
-                <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                <span className="w-2 h-2 rounded-full bg-teal-600" />
-                <span className="ml-1 text-[11px]">Step 4 of 4</span>
-              </div>
-              {isUploading && (
-                <span className="text-[11px] text-teal-700" role="status" aria-live="polite">
-                  Preparing images before upload…
-                </span>
-              )}
-              {!product && (
-                <button
-                  type="button"
-                  className="button button-secondary button-small inline-flex items-center justify-center gap-1.5 w-full sm:w-auto"
-                  onClick={() => void handleSubmit("Draft")}
-                  disabled={isUploading || isSaving}
+            {/* Publishing Status (moved to last tab) */}
+            <div className="border border-slate-200/90 rounded-xl p-3.5 bg-slate-50/60 mt-5">
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <label htmlFor="product-status" className="font-semibold text-xs text-slate-800 m-0">
+                  Publishing Status
+                </label>
+                <span
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
+                    form.status === "Active"
+                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                      : form.status === "Archived"
+                      ? "bg-rose-50 text-rose-700 border-rose-200"
+                      : "bg-amber-50 text-amber-700 border-amber-200"
+                  }`}
                 >
-                  Save as Draft
-                </button>
-              )}
-              <button
-                type="button"
-                className="button button-primary button-small inline-flex items-center justify-center gap-1.5 w-full sm:w-auto"
-                onClick={() => void handleSubmit(!product ? "Active" : form.status)}
-                disabled={isUploading || isSaving}
-                aria-busy={isSaving}
-                title={isUploading ? "Wait for image preparation to finish before publishing." : undefined}
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      form.status === "Active"
+                        ? "bg-emerald-500"
+                        : form.status === "Archived"
+                        ? "bg-rose-500"
+                        : "bg-amber-500"
+                    }`}
+                  />
+                  {form.status}
+                </span>
+              </div>
+              <select
+                id="product-status"
+                value={form.status}
+                onChange={(event) => setField("status", event.target.value as ProductStatus)}
+                aria-describedby={!product ? "product-publishing-status-help" : undefined}
+                className={`w-full rounded-lg border px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 ${
+                  form.status === "Active"
+                    ? "bg-emerald-50/60 border-emerald-300 text-emerald-800 focus:ring-emerald-200"
+                    : form.status === "Archived"
+                    ? "bg-rose-50/60 border-rose-300 text-rose-800 focus:ring-rose-200"
+                    : "bg-amber-50/60 border-amber-300 text-amber-800 focus:ring-amber-200"
+                }`}
               >
-                {isSaving ? <Loader2 size={13} className="animate-spin text-white" /> : <Check size={13} />}
-                <span>{isSaving ? (product ? "Saving product…" : "Publishing product…") : product ? "Save product changes" : "Publish product to catalog"}</span>
-              </button>
+                <option value="Active" className="text-emerald-700 bg-white font-semibold">
+                  Active — visible in store
+                </option>
+                <option value="Draft" className="text-amber-700 bg-white font-semibold">
+                  Draft — hidden from store
+                </option>
+                <option value="Archived" className="text-rose-700 bg-white font-semibold">
+                  Archived — discontinued
+                </option>
+              </select>
+              <p id="product-publishing-status-help" className="field-help mt-1.5">
+                {form.status === "Active"
+                  ? "Live — customers can discover and buy this product in the app."
+                  : form.status === "Archived"
+                  ? "Discontinued — hidden from store and unavailable for new orders."
+                  : "Hidden — saved safely as a draft until you are ready to publish."}
+              </p>
             </div>
+
           </div>
         )}
       </Modal>
@@ -3395,8 +3284,8 @@ function ProductDetails({
       <section className="product-detail-section product-performance-detail">
         <h3>Sales performance</h3>
         <div className="product-detail-grid">
-          <DetailItem label="Units sold" value={product.unitsSold.toLocaleString("en-IN")} />
-          <DetailItem label="Net sales" value={formatCurrency(product.revenue)} />
+          <DetailItem label="Units sold" value={(Number(product.unitsSold) || 0).toLocaleString("en-IN")} />
+          <DetailItem label="Net sales" value={formatCurrency(Number(product.revenue) || 0)} />
           <DetailItem label="Last updated" value={product.updated} />
         </div>
       </section>

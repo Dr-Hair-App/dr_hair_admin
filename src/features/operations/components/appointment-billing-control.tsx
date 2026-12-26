@@ -155,7 +155,7 @@ export function AppointmentBillingControl({
     if (payAtClinicEnabled && onlinePayEnabled) {
       return (
         <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-50 text-teal-700 border border-teal-200">
-          <span className="w-1.5 h-1.5 rounded-full bg-teal-500 animate-pulse" />
+          <span className="w-1.5 h-1.5 rounded-full bg-teal-500" />
           Dual Modes Active (Clinic & Online) · ₹{fee}
         </span>
       );

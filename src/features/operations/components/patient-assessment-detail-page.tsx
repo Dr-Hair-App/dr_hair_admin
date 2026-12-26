@@ -1216,7 +1216,7 @@ export function PatientAssessmentDetailPage({
   };
 
   const copyDirectUrl = () => {
-    const origin = typeof window !== "undefined" ? window.location.origin : "https://admin.drhairindia.com";
+    const origin = typeof window !== "undefined" ? window.location.origin : "https://admin.drhairs.in";
     const url = `${origin}/patients/${encodeURIComponent(patientId)}/assessments/${encodeURIComponent(referenceNo)}`;
     void navigator.clipboard.writeText(url).then(() => {
       setCopiedLink(true);

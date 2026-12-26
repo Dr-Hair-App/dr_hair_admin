@@ -840,7 +840,7 @@ export function HairTestsPage({
         </div>
         <div className="table-footer flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:justify-between">
           <span>Showing {filtered.length} of {records.length} test records</span>
-          <span>Stored in secure Cloudflare R2 clinical storage</span>
+          <span>Stored securely in clinical storage</span>
         </div>
       </section>
 

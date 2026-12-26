@@ -383,7 +383,7 @@ export function PatientAccountManagement({
                 aria-selected={isSelected}
                 onClick={() => switchSegment(segment.id)}
                 className="patient-segment-tab"
-                badge={summary ? summary.total.toLocaleString("en-IN") : "—"}
+                badge={summary ? (Number(summary.total) || 0).toLocaleString("en-IN") : "—"}
               />;
             })}
           </AdminTabBar>

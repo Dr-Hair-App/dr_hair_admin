@@ -8,8 +8,8 @@ const buildOutput = path.join(projectRoot, '.cloudflare/output');
 const uploadOutput = path.join(projectRoot, '.cloudflare/wrangler-upload');
 const wranglerConfigPath = path.join(projectRoot, '.wrangler-admin-direct.jsonc');
 const workerName = 'dr-hair-admin';
-const backendUrl = process.env.DRHAIR_BACKEND_URL?.trim() || 'https://api.drhairindia.com';
-const adminUrl = process.env.ADMIN_PUBLIC_URL?.trim() || 'https://admin.drhairindia.com';
+const backendUrl = process.env.DRHAIR_BACKEND_URL?.trim() || 'https://api.drhairs.in';
+const adminUrl = process.env.ADMIN_PUBLIC_URL?.trim() || 'https://admin.drhairs.in';
 
 for (const [name, value] of Object.entries({
   DRHAIR_BACKEND_URL: backendUrl,
@@ -44,7 +44,7 @@ const workerConfig = {
     { binding: 'BACKEND_SERVICE', service: backendServiceName },
   ],
   routes: workerName === 'dr-hair-admin' ? [
-    { pattern: 'admin.drhairindia.com', custom_domain: true },
+    { pattern: 'admin.drhairs.in', custom_domain: true },
   ] : undefined,
   vars: {
     DRHAIR_BACKEND_URL: backendUrl,
