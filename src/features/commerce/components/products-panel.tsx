@@ -41,6 +41,13 @@ import {
   prepareSmartImages,
   type SmartImagePreparation,
 } from "../../shared/lib/smart-image-upload";
+import {
+  type AdminFacetSelection,
+  deriveAdminProductFacets,
+  matchesAdminProductFacets,
+  ProductFilterModal,
+} from "./product-filter-modal";
+import { searchAdminProducts } from "../lib/product-search";
 import type {
   ProductBenefit,
   ProductClinicalClaim,
@@ -56,6 +63,9 @@ import type {
 type ProductFormState = {
   name: string;
   category: string;
+  brand: string;
+  diseasesText: string;
+  saltsText: string;
   description: string;
   status: ProductStatus;
   price: number;
@@ -170,6 +180,9 @@ function formFor(product: ProductRecord | null): ProductFormState {
     return {
       name: "",
       category: "",
+      brand: "",
+      diseasesText: "",
+      saltsText: "",
       description: "",
       status: "Draft",
       price: 0,
@@ -210,6 +223,9 @@ function formFor(product: ProductRecord | null): ProductFormState {
   return {
     name: product.name,
     category: product.category,
+    brand: product.brand ?? "",
+    diseasesText: (product.diseases ?? []).join(", "),
+    saltsText: (product.salts ?? []).join(", "),
     description: product.description,
     status: product.status || "Active",
     price: primary.price || product.price || 0,
@@ -255,6 +271,12 @@ export function ProductsPanel({
 }) {
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("All status");
+  const [facetFilters, setFacetFilters] = useState<AdminFacetSelection>({
+    brand: "",
+    disease: "",
+    salt: "",
+  });
+  const [filterModalOpen, setFilterModalOpen] = useState(false);
   const [editorProduct, setEditorProduct] = useState<ProductRecord | null>(null);
   const [isCreatingNew, setIsCreatingNew] = useState(false);
   const [detailProduct, setDetailProduct] = useState<ProductRecord | null>(null);
@@ -264,14 +286,33 @@ export function ProductsPanel({
   const [isDeleting, setIsDeleting] = useState(false);
   const categoryOptions = useMemo(() => [...new Set(products.map((product) => product.category.trim()).filter(Boolean))].sort(), [products]);
   const rootCauseOptions = useMemo(() => [...new Set(products.flatMap((product) => product.rootCauses ?? []).map((item) => item.trim()).filter(Boolean))].sort(), [products]);
+  const facets = useMemo(() => deriveAdminProductFacets(products), [products]);
+  const activeFacetCount =
+    (facetFilters.brand ? 1 : 0) +
+    (facetFilters.disease ? 1 : 0) +
+    (facetFilters.salt ? 1 : 0);
 
-  const visibleProducts = products.filter(
-    (product) =>
-      `${product.name} ${product.sku} ${product.category} ${(product.rootCauses ?? []).join(" ")}`
-        .toLowerCase()
-        .includes(query.toLowerCase()) &&
-      (statusFilter === "All status" || product.status?.toLowerCase() === statusFilter.toLowerCase())
+  const filteredByStatusAndFacet = useMemo(
+    () =>
+      products.filter(
+        (product) =>
+          (statusFilter === "All status" ||
+            product.status?.toLowerCase() === statusFilter.toLowerCase()) &&
+          matchesAdminProductFacets(product, facetFilters),
+      ),
+    [products, statusFilter, facetFilters],
   );
+
+  const searchResult = useMemo(
+    () => searchAdminProducts(filteredByStatusAndFacet, query),
+    [filteredByStatusAndFacet, query],
+  );
+  const visibleProducts = searchResult.items;
+  const didYouMean =
+    searchResult.didYouMean &&
+    searchResult.didYouMean.toLowerCase() !== query.trim().toLowerCase()
+      ? searchResult.didYouMean
+      : null;
   const lowStockCount = products.filter((product) => productStock(product) <= 10).length;
 
   const saveProduct = async (form: ProductFormState, existing: ProductRecord | null, stagedImages: StagedProductImage[]): Promise<boolean> => {
@@ -406,10 +447,24 @@ export function ProductsPanel({
       return retained;
     });
 
+    const parsedDiseases = form.diseasesText
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+    const parsedSalts = form.saltsText
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+
     const details = {
       name: form.name.trim(),
       sku: form.sku.trim().toUpperCase() || primary.sku,
       category: form.category.trim(),
+      brand: form.brand.trim(),
+      disease: parsedDiseases[0] ?? "",
+      diseases: parsedDiseases,
+      salt: parsedSalts[0] ?? "",
+      salts: parsedSalts,
       description: form.description.trim(),
       price: sellingPrice,
       compareAtPrice: retailMrp,
@@ -601,6 +656,21 @@ export function ProductsPanel({
           </select>
           <button
             type="button"
+            className={`button button-small inline-flex items-center gap-1.5 shrink-0 ${
+              activeFacetCount > 0 ? "button-primary" : "button-secondary"
+            }`}
+            aria-label={
+              activeFacetCount > 0
+                ? `Open filter management (${activeFacetCount} active)`
+                : "Open filter management"
+            }
+            onClick={() => setFilterModalOpen(true)}
+          >
+            <Sliders size={14} />
+            <span>Filters{activeFacetCount > 0 ? ` (${activeFacetCount})` : ""}</span>
+          </button>
+          <button
+            type="button"
             className="button button-primary button-small inline-flex items-center gap-1.5 shrink-0"
             onClick={() => {
               setEditorProduct(null);
@@ -612,6 +682,69 @@ export function ProductsPanel({
           </button>
         </div>
       </div>
+
+      {didYouMean && (
+        <div className="mb-3 flex flex-wrap items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-3 py-2 text-xs text-slate-800">
+          <span>Did you mean</span>
+          <button
+            type="button"
+            onClick={() => setQuery(didYouMean)}
+            className="font-bold text-teal-800 underline underline-offset-2"
+          >
+            {didYouMean}
+          </button>
+          <span>? Showing closest matches.</span>
+        </div>
+      )}
+
+      {activeFacetCount > 0 && (
+        <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
+          <span className="font-medium text-slate-500">Active filters:</span>
+          {facetFilters.brand && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-800">
+              Brand: {facetFilters.brand}
+              <button
+                type="button"
+                aria-label={`Remove brand filter ${facetFilters.brand}`}
+                onClick={() => setFacetFilters((prev) => ({ ...prev, brand: "" }))}
+              >
+                <X size={11} />
+              </button>
+            </span>
+          )}
+          {facetFilters.disease && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-teal-800">
+              Disease: {facetFilters.disease}
+              <button
+                type="button"
+                aria-label={`Remove disease filter ${facetFilters.disease}`}
+                onClick={() => setFacetFilters((prev) => ({ ...prev, disease: "" }))}
+              >
+                <X size={11} />
+              </button>
+            </span>
+          )}
+          {facetFilters.salt && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800">
+              Salt: {facetFilters.salt}
+              <button
+                type="button"
+                aria-label={`Remove salt filter ${facetFilters.salt}`}
+                onClick={() => setFacetFilters((prev) => ({ ...prev, salt: "" }))}
+              >
+                <X size={11} />
+              </button>
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => setFacetFilters({ brand: "", disease: "", salt: "" })}
+            className="text-[11px] font-semibold text-teal-700 hover:underline"
+          >
+            Reset all
+          </button>
+        </div>
+      )}
 
       <div className="commerce-mini-stats product-inventory-summary">
         <span>
@@ -812,7 +945,7 @@ export function ProductsPanel({
                       <Package size={32} className="text-slate-300 mb-2" />
                       <p className="text-sm font-semibold text-slate-700 m-0">No products found in catalog</p>
                       <p className="text-xs text-slate-400 mt-1 mb-3">
-                        {query || statusFilter !== "All status"
+                        {query || statusFilter !== "All status" || activeFacetCount > 0
                           ? "Try clearing filters or search terms."
                           : "Start building your clinical product catalog."}
                       </p>
@@ -848,6 +981,16 @@ export function ProductsPanel({
           Product changes and uploaded images sync directly to the patient mobile apps.
         </span>
       </div>
+
+      <ProductFilterModal
+        open={filterModalOpen}
+        onClose={() => setFilterModalOpen(false)}
+        selection={facetFilters}
+        onApply={setFacetFilters}
+        brands={facets.brands}
+        diseases={facets.diseases}
+        salts={facets.salts}
+      />
 
       {(editorProduct !== null || createProductOpen || isCreatingNew) && (
         <ProductEditor
@@ -1910,6 +2053,50 @@ function ProductEditor({
                       {cat}
                     </button>
                   ))}
+                </div>
+              </div>
+
+      {/* Concern Tags */}
+              <div className="field field-span">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div>
+                    <label htmlFor="product-brand" className="block mb-1 font-medium text-slate-700 text-xs">
+                      Brand
+                    </label>
+                    <input
+                      id="product-brand"
+                      value={form.brand}
+                      onChange={(event) => setField("brand", event.target.value)}
+                      placeholder="e.g. Cipla, Kera XL"
+                      className="text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="product-diseases" className="block mb-1 font-medium text-slate-700 text-xs">
+                      Diseases / Conditions
+                    </label>
+                    <input
+                      id="product-diseases"
+                      value={form.diseasesText}
+                      onChange={(event) => setField("diseasesText", event.target.value)}
+                      placeholder="e.g. Hair Fall, Dandruff"
+                      className="text-xs"
+                    />
+                    <span className="text-[10px] text-slate-400">Comma-separated</span>
+                  </div>
+                  <div>
+                    <label htmlFor="product-salts" className="block mb-1 font-medium text-slate-700 text-xs">
+                      Salts / Composition
+                    </label>
+                    <input
+                      id="product-salts"
+                      value={form.saltsText}
+                      onChange={(event) => setField("saltsText", event.target.value)}
+                      placeholder="e.g. Minoxidil 5%, Finasteride"
+                      className="text-xs"
+                    />
+                    <span className="text-[10px] text-slate-400">Comma-separated</span>
+                  </div>
                 </div>
               </div>
 

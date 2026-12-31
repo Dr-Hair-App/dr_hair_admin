@@ -98,6 +98,17 @@ export function ProductManagement({ onToast, permissions, panelAccess, globalSea
               name: String(raw.name || "Untitled Product"),
               sku: String(raw.sku || "DRH-001"),
               category: String(raw.category || "Hair"),
+              brand: typeof raw.brand === "string" && raw.brand.trim() ? raw.brand.trim() : undefined,
+              diseases: Array.isArray(raw.diseases)
+                ? (raw.diseases as unknown[]).map((d) => String(d).trim()).filter(Boolean)
+                : typeof raw.disease === "string" && raw.disease.trim()
+                ? [raw.disease.trim()]
+                : undefined,
+              salts: Array.isArray(raw.salts)
+                ? (raw.salts as unknown[]).map((s) => String(s).trim()).filter(Boolean)
+                : typeof raw.salt === "string" && raw.salt.trim()
+                ? [raw.salt.trim()]
+                : undefined,
               description: String(raw.description || raw.subtitle || ""),
               price: Number(raw.price) || 0,
               compareAtPrice: Number(raw.compareAtPrice || raw.compare_at_price) || 0,

@@ -64,6 +64,9 @@ export interface ProductRecord {
   name: string;
   sku: string;
   category: string;
+  brand?: string;
+  diseases?: string[];
+  salts?: string[];
   description: string;
   price: number;
   compareAtPrice: number;
